@@ -412,7 +412,7 @@ function vRisk(){
 function vPos(){
   const p=D.pos.find(x=>x.sym===sel);if(!p){sel=null;return vPort()}
   const b=book(),r=b.rows.find(x=>x.sym===sel)||{},h=C.px[sel],th=thOf(sel);
-  if(!D.demo&&!isCad(sel)){loadNews(sel);loadEarn(sel)}
+  if(!isCad(sel)){loadNews(sel);loadEarn(sel)}
   const m=D.keys.td||D.demo?getModel(b):null,pm=m&&m.per&&m.per[sel];
   let chart='',hi=null,lo=null;
   if(h&&h.c.length>20){const c=h.c.slice(-252);hi=Math.max(...c);lo=Math.min(...c);
@@ -424,7 +424,7 @@ function vPos(){
   const evs=D.ev.filter(e=>e.sym===sel).sort((a,c)=>a.d<c.d?-1:1);
   return `<section class="band"><div class="wrap list">
    <div class="row"><button class="t" data-iv="go" data-v="inv-port" aria-label="Back to portfolio">← Portfolio</button></div>
-   <div><h1>${esc(sel)}</h1><div class="muted">${esc(p.name||'')}${p.sector?' · '+esc(p.sector):''}</div></div>
+   <div><h1>${esc(sel)}</h1><div class="muted">${[p.name,p.sector].filter(Boolean).map(esc).join(' · ')}</div></div>
    <div class="row" style="align-items:baseline"><span class="big">${px$(r.px)}</span><span class="small muted">${esc(p.ccy)}</span><span class="${cl(r.dayp)}"><b>${r.dayp==null?'':pct(r.dayp,2)+' today'}</b></span></div>
    ${demoBadge()}
    ${!D.demo&&(!r.q||r.q.src==='manual')?`<div class="card list"><div class="small">No price feed for ${esc(sel)} right now. Type the last price and it is used until a feed works.</div><label class="f">Last price, ${esc(p.ccy)}<input data-f="mp" value="${esc(p.mp||'')}" inputmode="decimal"></label></div>`:''}
