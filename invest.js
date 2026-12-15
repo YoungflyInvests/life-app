@@ -10,7 +10,8 @@ const SECT={'Technology':'XLK','Semiconductors':'SMH','Communication Services':'
 const SECN=Object.keys(SECT);
 const FACTOR_TIP={Market:'how much you move with the S&P 500',Size:'small caps beating large caps',Value:'cheap stocks beating growth stocks',Momentum:'recent winners keeping on winning','Quality':'profitable, steady companies leading','Low vol':'defensive, low-volatility stocks leading'};
 const LOOK=252, HL=63, REB=21, KEEP=540, FXF=1.38;
-const VIEWS=['inv-port','inv-risk','inv-events','inv-setup','inv-pos'];
+const VIEWS=['inv-port','inv-risk','inv-events','inv-setup','inv-pos','inv-fx'];
+const FXS='USD/CAD';
 const HOURS={bmo:'before the open',amc:'after the close',dmh:'during market hours'};
 
 let H={go:()=>{},render:()=>{},toast:()=>{}};
@@ -20,7 +21,7 @@ let D=Object.assign(DEF(),load(LSK)||{});
 let C=Object.assign(CDEF(),load(LSC)||{});
 for(const k of ['cash','th','keys','fx'])D[k]=Object.assign(DEF()[k],D[k]||{});
 if(!Array.isArray(D.pos))D.pos=[];if(!Array.isArray(D.ev))D.ev=[];
-let sel=null, model=null, modelKey='', P={run:false,done:0,total:0,label:'',errs:[],note:''}, lastAuto=0, busy={};
+let fxRange='1Y', sel=null, model=null, modelKey='', P={run:false,done:0,total:0,label:'',errs:[],note:''}, lastAuto=0, busy={};
 const test={};
 
 /* ---------- small helpers ---------- */
@@ -235,7 +236,7 @@ async function refresh(force){
         P.label='USD/CAD rate';try{const j=await tdR('exchange_rate',{symbol:'USD/CAD'});if(+j.rate>0)C.fx={r:+j.rate,t:Date.now()}}catch(e){P.errs.push('USD/CAD: '+e.message);if(stop(e))throw e}
       }
       const secs=[...new Set(D.pos.map(p=>p.sector).filter(s=>SECT[s]))];
-      const need=[...ss,...factorSyms(secs)].filter(s=>force||stale(s,12*36e5));
+      const need=[...ss,...factorSyms(secs),FXS].filter(s=>force||stale(s,12*36e5));
       P.total=need.length;P.done=0;
       for(const s of need){P.label='Price history '+(P.done+1)+' of '+need.length+': '+s;H.render();
         try{await fetchHist(s,force)}catch(e){P.errs.push(s+': '+e.message);if(stop(e))break}
@@ -273,7 +274,7 @@ function autoRefresh(){
   if(D.demo||P.run||Date.now()-lastAuto<120000||!syms().length||(!D.keys.fh&&!D.keys.td))return;
   const qOld=syms().filter(s=>!isCad(s)).some(s=>!C.q[s]||Date.now()-C.q[s].t>3*6e4)&&D.keys.fh;
   const secs=[...new Set(D.pos.map(p=>p.sector).filter(s=>SECT[s]))];
-  const hOld=D.keys.td&&[...syms(),...factorSyms(secs)].some(s=>stale(s,12*36e5));
+  const hOld=D.keys.td&&[...syms(),...factorSyms(secs),FXS].some(s=>stale(s,12*36e5));
   if(qOld||hOld){lastAuto=Date.now();setTimeout(()=>refresh(false),30)}
 }
 async function testKey(which){
@@ -301,6 +302,7 @@ function demo(){
     ['COST',8,'USD','Consumer Staples',[0.7,-0.2,-0.2,0.2,0.5,0.6],700],['SHOP.TO',50,'CAD','Technology',[1.5,0.5,-0.7,0.6,-0.3,-0.6],90],['ATD.TO',60,'CAD','Consumer Staples',[0.6,0,0.3,0,0.4,0.5],70]];
   const pos=book.map(([s,sh,ccy,sc,b,p0])=>{const r=mk.map((m,t)=>b[0]*m+b.slice(1).reduce((a,v,j)=>a+v*st[j][t],0)+sec[sc][t]+0.017*nrm());
     px[s]=path(r,p0*(0.8+0.4*rnd()));return {id:nid(),sym:s,sh,cost:Math.round(px[s].c[N-260]*100)/100,ccy,sector:sc,name:''}});
+  {let x=1.37;const fd=[],fc=[];px.SPY.d.forEach(d=>{x*=1+0.004*nrm();fd.push(d);fc.push(+x.toFixed(4))});const k=1.37/fc[fc.length-1];px[FXS]={d:fd,c:fc.map(v=>+(v*k).toFixed(4)),t:Date.now()}}
   C=CDEF();C.px=px;D.pos=pos;D.cash={CAD:3000,USD:500};D.demo=true;save();saveCache();modelKey='';
 }
 function leaveDemo(){D.pos=[];D.cash={CAD:0,USD:0};D.demo=false;C=CDEF();save();saveCache();modelKey=''}
@@ -637,6 +639,34 @@ function icsFile(){
     L.push('BEGIN:VEVENT','UID:'+(x.kind==='e'?'earn-'+x.s+'-'+d:'ev-'+x.id)+'@life-app','DTSTAMP:'+st,'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+n,'SUMMARY:'+ex(x.title),...(desc?['DESCRIPTION:'+ex(desc)]:[]),'TRANSP:TRANSPARENT','END:VEVENT')});
   L.push('END:VCALENDAR');return L.join('\r\n');
 }
+const fmtMY=x=>new Date(x+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+function vFx(){
+  const h=C.px[FXS],live=C.fx&&C.fx.r>0?C.fx:null;
+  const last=h&&h.c.length?h.c[h.c.length-1]:null;
+  const now=D.demo?last:live?live.r:last;
+  const book_=fxRate();
+  const N={'1M':22,'3M':65,'1Y':261,'2Y':522}[fxRange]||261;
+  const c=h?h.c.slice(-N):[],d=h?h.d.slice(-N):[];
+  const chg=k=>h&&now&&h.c.length>k?now/h.c[h.c.length-1-k]-1:null;
+  const lo=c.length?Math.min(...c):null,hi=c.length?Math.max(...c):null;
+  const usd=D.pos.filter(p=>p.ccy==='USD'&&p.sym&&p.sh).reduce((a,p)=>{const q=quote(p.sym),px=q?q.c:(+p.cost||0);return a+p.sh*px},0)+(+D.cash.USD||0);
+  const r4=v=>v==null?'–':v.toFixed(4);
+  const asof=D.demo?'Demo rate':live?'Rate '+ago(live.t):h?'Close on '+fmtD(h.d[h.d.length-1]):'';
+  return `<section class="band ink"><div class="wrap">
+   <p class="small muted2" style="margin:0">US dollar in Canadian dollars</p><div class="big">${r4(now)}</div>
+   <p class="small muted2" style="margin:4px 0 0">1 USD = ${r4(now)} CAD · 1 CAD = ${now?(1/now).toFixed(4):'–'} USD${asof?' · '+esc(asof):''}</p>
+   <div class="stats"><div class="stat"><b class="${cl(chg(1))}">${pct(chg(1),2)}</b><span>1 day</span></div><div class="stat"><b class="${cl(chg(21))}">${pct(chg(21),1)}</b><span>1 month</span></div><div class="stat"><b class="${cl(chg(260))}">${pct(chg(260),1)}</b><span>1 year</span></div></div>
+   <p class="small muted2" style="margin:10px 0 0">A rise means the US dollar is getting stronger against the Canadian dollar.</p>
+  </div></section>
+  <section class="band"><div class="wrap list">${demoBadge()}${prog()}
+   ${!D.demo&&!D.keys.td?`<div class="warnb small">Add a free Twelve Data key in <a href="#inv-setup" data-iv="go" data-v="inv-setup">Setup</a> to track the rate. The converter below uses ${book_?'your rate from Setup':'a placeholder of '+FXF}.</div>`:''}
+   <div class="card"><div class="row"><h3 class="grow">USD/CAD</h3><div class="seg" role="group" aria-label="Range">${['1M','3M','1Y','2Y'].map(k=>`<button data-iv="fxr" data-r="${k}" aria-pressed="${k===fxRange}">${k}</button>`).join('')}</div></div>
+    ${c.length>1?lineSvg([{v:c,col:'var(--navy,var(--acc))',w:2}],{label:'USD/CAD rate'})+`<div class="row small muted" style="margin-top:6px"><span class="grow">${fmtMY(d[0])} to ${fmtMY(d[d.length-1])}</span><span>Low ${r4(lo)} · High ${r4(hi)}</span></div>`:`<p class="small muted">${D.keys.td?(P.run?'The rate history loads after your stock prices.':'No rate history yet. Tap Load to fetch it.'):'No rate history yet.'}</p>${D.keys.td&&!P.run?'<button class="g" data-iv="refresh">Load</button>':''}`}</div>
+   <div class="card"><h3>Convert</h3><div class="grid2" style="margin-top:10px"><label class="f">CAD<input id="fxcad" inputmode="decimal" placeholder="0.00"></label><label class="f">USD<input id="fxusd" inputmode="decimal" placeholder="0.00"></label></div>
+    <p class="small muted" style="margin:8px 0 0">At ${r4(now||book_||FXF)}. Before fees: banks and brokers usually charge 1 to 2.5% to convert, while Norbert's Gambit at a broker costs much less.</p></div>
+   ${usd?`<div class="card"><h3>What it means for your book</h3><p class="small" style="margin:6px 0 0">You hold about ${money(usd)} USD in US stocks and cash. Each one-cent rise in USD/CAD adds about ${money(Math.abs(usd)*0.01)} CAD to your book in Canadian dollars, and each one-cent fall takes the same off.</p>${+D.fx.manual>0?`<p class="small muted" style="margin:6px 0 0">Your book uses the fixed rate ${r4(+D.fx.manual)} you set in Setup, not this live rate.</p>`:''}</div>`:''}
+  </div></section>`;
+}
 function shareFile(text,name,type){
   const blob=new Blob([text],{type});const file=typeof File==='function'?new File([blob],name,{type}):null;
   if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).catch(()=>{});return}
@@ -653,6 +683,7 @@ document.addEventListener('click',e=>{
   if(k==='go')H.go(b.dataset.v);
   else if(k==='pos'){sel=b.dataset.s;H.go('inv-pos')}
   else if(k==='refresh'){lastAuto=Date.now();refresh(false)}
+  else if(k==='fxr'){fxRange=b.dataset.r;H.render()}
   else if(k==='demo'){if(D.pos.length&&!D.demo&&!confirm('Replace your positions with the demo book?'))return;demo();H.go('inv-risk')}
   else if(k==='undemo'){leaveDemo();H.render()}
   else if(k==='addpos'){if(D.demo)leaveDemo();D.pos.push({id:nid(),sym:'',sh:'',cost:null,ccy:'USD',sector:'',name:''});save();H.render();setTimeout(()=>{const a=document.querySelectorAll('.ivpe input[data-f="p:sym"]');a[a.length-1]&&a[a.length-1].focus()},30)}
@@ -683,6 +714,9 @@ function onField(t){
 document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.f)onField(e.target)});
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.f)return;onField(t);
   if(t.dataset.f==='p:sym'){const p=D.pos.find(x=>x.id===t.closest('.ivpe').dataset.id);if(p){const s=t.closest('.ivpe').querySelector('[data-f="p:ccy"]');if(s)s.value=p.ccy}}});
+document.addEventListener('input',e=>{const t=e.target;if(t.id!=='fxcad'&&t.id!=='fxusd')return;const h=C.px[FXS],r=(D.demo&&h?h.c[h.c.length-1]:C.fx&&C.fx.r>0?C.fx.r:h&&h.c.length?h.c[h.c.length-1]:null)||fxRate()||FXF;
+  const v=parseFloat(String(t.value).replace(/[^0-9.]/g,''));const o=document.getElementById(t.id==='fxcad'?'fxusd':'fxcad');if(!o)return;
+  o.value=isFinite(v)?(t.id==='fxcad'?v/r:v*r).toFixed(2):''});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const id=e.target.id;if(id==='ivnote'){e.preventDefault();document.querySelector('[data-iv=addnote]')?.click()}if(id==='ivevt'){e.preventDefault();document.querySelector('[data-iv=addev]')?.click()}});
 
 /* ---------- hooks for the main app ---------- */
@@ -690,8 +724,8 @@ window.Invest={
   views:VIEWS,
   attach(h){H=Object.assign(H,h||{})},
   async refresh(force){while(P.run)await new Promise(r=>setTimeout(r,300));return refresh(!!force)},
-  sub(v){const c=v==='inv-pos'?'inv-port':v;return [['inv-risk','Risk'],['inv-port','Positions'],['inv-events','Events'],['inv-setup','Setup']].map(([k,l])=>[k,l,k===c])},
-  html(v){try{if(v!=='inv-setup')autoRefresh();return v==='inv-risk'?vRisk():v==='inv-events'?vEvents():v==='inv-setup'?vSetup():v==='inv-pos'&&sel?vPos():vPort()}
+  sub(v){const c=v==='inv-pos'?'inv-port':v;return [['inv-risk','Risk'],['inv-port','Positions'],['inv-fx','CAD/USD'],['inv-events','Events'],['inv-setup','Setup']].map(([k,l])=>[k,l,k===c])},
+  html(v){try{if(v!=='inv-setup')autoRefresh();return v==='inv-risk'?vRisk():v==='inv-events'?vEvents():v==='inv-setup'?vSetup():v==='inv-fx'?vFx():v==='inv-pos'&&sel?vPos():vPort()}
     catch(e){return `<section class="band"><div class="wrap"><p>Something went wrong showing this page: ${esc(e&&e.message||e)}</p></div></section>`}},
   exportData(){return {v:1,pos:D.demo?[]:D.pos,cash:D.demo?{CAD:0,USD:0}:D.cash,th:D.th,ev:D.ev,fx:{manual:D.fx.manual||null}}},
   importData(o){if(!o||typeof o!=='object')return;const keys=D.keys;D=Object.assign(DEF(),{pos:Array.isArray(o.pos)?o.pos:[],cash:Object.assign({CAD:0,USD:0},o.cash||{}),th:o.th||{},ev:Array.isArray(o.ev)?o.ev:[],fx:Object.assign({manual:null},o.fx||{}),keys});save();modelKey='';lastAuto=0},

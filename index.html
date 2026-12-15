@@ -373,7 +373,7 @@ function suggest(name,repsTxt,skipId){
 function sugLine(sg){if(!sg)return '';const w=sg.wd?r1(sg.wd)+' '+U():'Bodyweight';const tag={up:'↑ ',drop:'↓ ',hold:'= ',reps:'+1 rep · '}[sg.kind]||'';return tag+w+' × '+(sg.kind==='reps'?sg.per.join(', '):sg.lo===sg.hi?sg.lo:sg.lo+'–'+sg.hi)}
 
 /* routing */
-const VIEWS=['home','gym-log','gym-food','gym-plan','gym-history','gym-progress','gym-goals','more','inv-port','inv-risk','inv-events','inv-setup','inv-pos'];
+const VIEWS=['home','gym-log','gym-food','gym-plan','gym-history','gym-progress','gym-goals','more','inv-port','inv-risk','inv-events','inv-setup','inv-pos','inv-fx'];
 function go(v){if(v==='gym-routines')v='gym-plan';if(!VIEWS.includes(v))v='home';view=v;if(location.hash!=='#'+v){try{history.replaceState(null,'','#'+v)}catch(e){}}render();window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v!==view&&VIEWS.includes(v)){view=v;render()}});
 function soft(){const a=document.activeElement;if(a&&$('#main').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){pendingRender=true;return}render()}
