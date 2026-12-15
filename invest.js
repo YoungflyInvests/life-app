@@ -431,7 +431,7 @@ function vRisk(){
   const b=book();
   const top0=`<section class="band"><div class="wrap list">${demoBadge()}${prog()}${errs()}`;
   let top=riskHead(b,null)+top0;
-  if(!D.demo&&!D.keys.td)return top+`<div class="card list"><h3>Risk needs price history</h3><p class="small">The factor model regresses each name on ETF factors over the last year, so it needs daily prices. Add a free Twelve Data key in Setup and it loads here.</p><button class="p" data-iv="go" data-v="inv-setup">Open Setup</button></div></div></section>`;
+  if(!D.demo&&!D.keys.td)return top+`<div class="card list"><h3>Suggestions to cut risk</h3><p class="small">Your suggestions, factor tilts and hedges all come from the risk model, which needs a year of daily prices. Add a free Twelve Data key in Setup and they show here on their own.</p><button class="p" data-iv="go" data-v="inv-setup">Open Setup</button></div></div></section>`;
   const m=getModel(b);
   if(!m.err)top=riskHead(b,m)+top0;
   if(m.err){const msg=m.err==='nofactors'?`Waiting for price history on ${m.miss.length} factor ETF${m.miss.length>1?'s':''} (${esc(m.miss.slice(0,6).join(', '))}${m.miss.length>6?'…':''}).`:m.err==='nohist'?'Waiting for price history on your names.':m.err==='short'?'Not enough shared history yet. The model needs about a year of daily prices.':'The model could not run: '+esc(m.msg||'');
