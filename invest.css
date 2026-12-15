@@ -55,3 +55,12 @@ details summary{cursor:pointer}
 .ivrec{padding:12px 0;border-bottom:1px solid var(--line)}
 .ivrec:last-child{border-bottom:0}
 .ivrec .row{gap:8px;align-items:baseline}
+
+.ivask textarea{width:100%;min-height:64px;resize:vertical}
+.ivchips{display:flex;flex-wrap:wrap;gap:8px}
+.ivchip{font:inherit;font-size:13px;line-height:1.3;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card,transparent);color:inherit;cursor:pointer;text-align:left}
+.ivq{padding:10px 0;border-top:1px solid var(--line)}
+.ivqq{margin:0;font-weight:600}
+.ivqa{font-size:15px;line-height:1.45}.ivqa p{margin:6px 0 0}
+.ivthink{animation:ivpulse 1.2s ease-in-out infinite}
+@keyframes ivpulse{50%{opacity:.4}}

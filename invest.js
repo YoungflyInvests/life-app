@@ -15,7 +15,7 @@ const FXS='USD/CAD';
 const HOURS={bmo:'before the open',amc:'after the close',dmh:'during market hours'};
 
 let H={go:()=>{},render:()=>{},toast:()=>{}};
-const DEF=()=>({v:1,pos:[],cash:{CAD:0,USD:0},th:{},ev:[],keys:{fh:'',td:''},fx:{manual:null},demo:false});
+const DEF=()=>({v:1,pos:[],cash:{CAD:0,USD:0},th:{},ev:[],keys:{fh:'',td:'',ai:''},fx:{manual:null},demo:false});
 const CDEF=()=>({px:{},q:{},news:{},earn:{},surp:{},prof:{},fx:null});
 let D=Object.assign(DEF(),load(LSK)||{});
 let C=Object.assign(CDEF(),load(LSC)||{});
@@ -289,7 +289,8 @@ function autoRefresh(){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastAuto=0;try{autoRefresh()}catch(e){}}});
 async function testKey(which){
   test[which]={run:1};H.render();
-  try{if(which==='fh'){const q=await fh('quote',{symbol:'SPY'});test.fh=q&&q.c>0?{ok:1,msg:'Works. SPY is at '+money(q.c,2)+'.'}:{msg:'Reached Finnhub, but it sent no price back.'}}
+  try{if(which==='ai'){const r=await fetch('https://api.anthropic.com/v1/models?limit=1',{headers:{'x-api-key':D.keys.ai,'anthropic-version':'2026-10-21','anthropic-dangerous-direct-browser-access':'true'}});test.ai=r.ok?{ok:1,msg:'Works.'}:{msg:r.status===401||r.status===403?'The key was refused. Copy it again from the Anthropic console.':'Anthropic answered with an error ('+r.status+').'}}
+    else if(which==='fh'){const q=await fh('quote',{symbol:'SPY'});test.fh=q&&q.c>0?{ok:1,msg:'Works. SPY is at '+money(q.c,2)+'.'}:{msg:'Reached Finnhub, but it sent no price back.'}}
     else{const j=await td('exchange_rate',{symbol:'USD/CAD'});test.td={ok:1,msg:'Works. USD/CAD is '+(+j.rate).toFixed(4)+'.'};C.fx={r:+j.rate,t:Date.now()};saveCache()}}
   catch(e){test[which]={msg:e.kind==='blocked'?'The browser could not reach the service. Check the connection, or the service may block apps like this one.':e.kind==='key'?'The key was refused. Copy it again from the site.':e.message}}
   H.render();
@@ -443,6 +444,73 @@ function vRecs(m,b){
    ${R.all?`<p class="small" style="margin:12px 0 0">Doing the top ${Math.min(3,R.top.length)} together: volatility ${upct(R.base.vol,0)} → ${upct(R.all.vol,0)}, beta ${R.base.x[0].toFixed(2)} → ${R.all.x[0].toFixed(2)}.</p>`:''}
    ${R.top.some(o=>o.hedge)?`<p class="small muted" style="margin:8px 0 0">Shorting an ETF needs a margin account. A TFSA can't hold shorts.</p>`:''}</div>`;
 }
+
+/* ---------- Ask AI about the suggestions and the book ---------- */
+const ASKM='claude-opus-5-5';
+const ASKSYS='You help the user understand their own stock portfolio and the risk suggestions in their personal portfolio app. The app\'s factor model regresses each holding\'s daily returns over the past year on the S&P 500 (SPY), five style spreads (size IWM minus SPY, value IWD minus IWF, momentum MTUM minus SPY, quality QUAL minus SPY, low volatility USMV minus SPY) and the holding\'s sector ETF minus SPY, with an exponentially weighted covariance. The suggestions rank trades by portfolio volatility removed per dollar traded, each one cutting a position in half. Use the numbers you are given. Do not invent prices, news, valuations or other figures you were not given, and say plainly when a question needs data you do not have. The user reads on a phone: answer in plain words and short paragraphs, under 150 words unless they ask for more, with no headings or tables. Explain the trade-offs and give your honest view, but the decision is theirs, and nothing you say places a trade.';
+const ASKCHIPS=['Why is the first suggestion on top?','What if I keep everything as it is?','Where is most of my risk coming from?'];
+let askS={draft:'',busy:false,turns:[],msgs:[],ctx:''};
+function askCtx(){
+  const b=book(),m=getModel(b),R=m&&!m.err?recs(m,b):null,L=[];
+  L.push(D.demo?'This is the app\'s demo book with made-up prices, not real holdings.':'Portfolio (amounts in CAD, USD/CAD '+b.fx.toFixed(4)+'):');
+  L.push('Value '+money(b.nav)+', cash '+money(b.cash)+', '+b.rows.length+' positions'+(b.plp!=null?', unrealized gain '+pct(b.plp)+' on cost':'')+'.');
+  const per=m&&!m.err?m.per:{},pc={};if(m&&!m.err)m.pos.forEach((s,i)=>pc[s]=m.pc[i]);
+  b.rows.slice().sort((a,c)=>Math.abs(c.w)-Math.abs(a.w)).forEach(r=>{const p=per[r.sym],th=D.th[r.sym]||{};
+    L.push('- '+r.sym+': '+r.sh+' shares, '+upct(r.w)+' of book'+(r.sector?', '+r.sector:'')+(r.plp!=null?', '+pct(r.plp)+' vs cost':'')+(p&&p.ok?', beta '+p.beta.toFixed(2):'')+(pc[r.sym]!=null?', '+upct(pc[r.sym])+' of risk':'')+(th.thesis?'. Their thesis: '+String(th.thesis).replace(/\s+/g,' ').slice(0,200):''))});
+  if(m&&!m.err){
+    L.push('Risk model as of '+m.asof+': yearly volatility '+upct(m.vol)+', beta '+m.x[0].toFixed(2)+', stock-specific share of risk '+upct(m.idio,0)+', 1-day 95% loss '+money(m.var95)+'.');
+    L.push('Factor tilts: '+m.names.map((n,k)=>n+' '+sg(m.x[k])).join(', ')+'.');
+    L.push('Risk by source: market '+upct(m.grp.Market,0)+', styles '+upct(m.grp.Styles,0)+', sectors '+upct(m.grp.Sectors,0)+', stock-specific '+upct(m.grp.Idio,0)+'.');
+    if(m.miss&&m.miss.length)L.push('Rough model: these index funds had not loaded and count as flat: '+m.miss.join(', ')+'.');
+    if(R&&R.top.length){L.push('The app\'s suggestions to cut risk:');R.top.forEach((o,j)=>L.push((j+1)+'. '+o.act+' ('+o.amt+'): volatility '+upct(R.base.vol,0)+' to '+upct(o.r.vol,0)+', beta '+R.base.x[0].toFixed(2)+' to '+o.r.x[0].toFixed(2)+'. '+o.why));
+      if(R.all)L.push('Doing the top '+Math.min(3,R.top.length)+' together: volatility '+upct(R.base.vol,0)+' to '+upct(R.all.vol,0)+'.')}
+    else L.push('The model found no single trade that cuts volatility by more than half a point.');
+  }else if(C.lastRecs&&C.lastRecs.top&&C.lastRecs.top.length){
+    L.push('The risk model has not finished loading today. The last suggestions, from '+C.lastRecs.d+':');
+    C.lastRecs.top.forEach((o,j)=>L.push((j+1)+'. '+o.act+' ('+o.amt+'): volatility '+upct(o.v0,0)+' to '+upct(o.v1,0)+'.'))}
+  else L.push('The risk model has not run yet, so there are no risk numbers or suggestions.');
+  return L.join('\n');
+}
+function askFmt(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').split(/\n{2,}/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('')}
+function vAsk(){
+  const k=!!D.keys.ai,t=askS.turns;
+  return `<div class="card list ivask"><div class="row"><h3 class="grow">Ask AI</h3>${t.length&&!askS.busy?'<button class="t" data-iv="asknew">New chat</button>':''}</div>
+   <p class="small muted" style="margin:0">Ask about these suggestions or your whole book. Your question goes with your positions and risk numbers.</p>
+   ${t.map(x=>`<div class="ivq"><p class="ivqq">${esc(x.q)}</p>${x.a?`<div class="ivqa">${askFmt(x.a)}</div>`:''}${x.err?`<p class="small dn" style="margin:4px 0 0">${esc(x.err)}</p>`:''}</div>`).join('')}
+   ${askS.busy?'<p class="small muted ivthink" style="margin:0">Thinking…</p>':''}
+   ${t.length?'':`<div class="ivchips">${ASKCHIPS.map((c,i)=>`<button class="ivchip" data-iv="askq" data-i="${i}" data-askbtn>${esc(c)}</button>`).join('')}</div>`}
+   <textarea id="ivask" rows="2" placeholder="${t.length?'Ask a follow-up':'e.g. Should I keep my semis even if it adds risk?'}" ${askS.busy?'disabled':''}>${esc(askS.draft)}</textarea>
+   <div class="row">${k?`<button class="p" data-iv="ask" data-askbtn ${askS.busy?'disabled':''}>Ask</button><button class="g" data-iv="askc" data-askbtn>Open in Claude</button>`:`<button class="p" data-iv="askc" data-askbtn>Ask in Claude</button>`}</div>
+   <p class="small muted" style="margin:0">${k?'Answers here use your own Anthropic key from Setup, a few cents a question. Open in Claude uses your Claude plan instead.':'Opens Claude with your question and your book filled in, using your Claude plan. To get answers right here instead, add your own Anthropic key in Setup.'}</p></div>`;
+}
+function askText(){const a=document.getElementById('ivask');if(a)askS.draft=a.value;return askS.draft.trim()}
+function askClaude(q0){
+  const q=q0||askText()||'Walk me through these suggestions and the main risks in my book.';
+  const prompt='Here is my stock portfolio and the output of the factor risk model in my portfolio app. The model regresses each holding\'s daily returns over the past year on the S&P 500, five style spreads (size, value, momentum, quality, low volatility) and its sector ETF minus SPY. Its suggestions rank trades by volatility removed per dollar traded, each one cutting a position in half. Please use these numbers, say when you\'d need data I haven\'t given, keep it short and plain since I\'m on my phone, and give me your honest view.\n\n'+askCtx()+'\n\nMy question: '+q;
+  try{navigator.clipboard&&navigator.clipboard.writeText(prompt).catch(()=>{})}catch(e){}
+  window.open('https://claude.ai/new?q='+encodeURIComponent(prompt),'_blank','noopener');
+  H.toast('Opening Claude. Your question is copied too, in case it doesn\'t fill in.');
+}
+async function askApi(q0){
+  const q=q0||askText();if(!q||askS.busy)return;
+  const first=!askS.msgs.length;if(first)askS.ctx=askCtx();
+  const um={role:'user',content:first?askS.ctx+'\n\nQuestion: '+q:q};
+  const turn={q,a:'',err:''};askS.turns.push(turn);askS.busy=true;askS.draft='';
+  const a=document.getElementById('ivask');if(a){a.value='';a.blur()}H.render();
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),120000);
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:ac.signal,headers:{'content-type':'application/json','x-api-key':D.keys.ai,'anthropic-version':'2026-10-21','anthropic-beta':'server-side-fallback-2026-07-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:ASKM,max_tokens:2000,system:ASKSYS,messages:askS.msgs.concat([um]),output_config:{effort:'low'},fallbacks:'default'})});
+    let j=null;try{j=await r.json()}catch(e){}
+    if(!r.ok){const m=j&&j.error&&j.error.message||('HTTP '+r.status);
+      turn.err=r.status===401||r.status===403?'Anthropic turned down the key in Setup. Copy it again from the Anthropic console.':/credit/i.test(m)?'Your Anthropic account is out of credit. Add some in the Anthropic console.':r.status===429?'Too many questions at once. Try again in a minute.':r.status>=500?'Anthropic is busy right now. Try again shortly.':'Anthropic said: '+m}
+    else if(j.stop_reason==='refusal')turn.err='Claude declined to answer that one. Try asking another way.';
+    else{const txt=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n\n').trim();
+      turn.a=(txt||'(No answer came back.)')+(j.stop_reason==='max_tokens'?'\n\n(Cut short.)':'');askS.msgs.push(um,{role:'assistant',content:j.content})}
+  }catch(e){turn.err=e.name==='AbortError'?'No answer after two minutes. Try again.':'Could not reach Anthropic. Check the connection and try again.'}
+  finally{clearTimeout(tm);askS.busy=false;if(turn.err&&!turn.a&&first)askS.ctx='';if(turn.err)askS.draft=q;H.render()}
+}
+function vAsk_safe(){try{return vAsk()}catch(e){return ''}}
 function vRisk(){
   if(!D.pos.length)return vEmpty();
   const b=book();
@@ -459,7 +527,7 @@ function vRisk(){
     const now=P.run?`Loading now${left?`, about ${left} minute${left>1?'s':''} left`:''}. Keep the app open on this screen. Rough suggestions appear once the S&P 500 and your names are in, then sharpen as the rest load.`:keyBad?'Twelve Data turned down the key in Setup. Check it there, then come back.':P.errs.length?'The last load stopped partway, often because of the free plan\'s limit of 8 requests a minute. Tap below to pick up where it left off.':'Tap below to load them. The first load takes a couple of minutes on the free plan.';
     const prob=errList.length&&!P.run?`<p class="small" style="margin:0"><b>Last problem:</b> ${esc(errList[0])}${errList.length>1?` (and ${errList.length-1} more)`:''}</p>`:'';
     const lr=C.lastRecs&&C.lastRecs.top&&C.lastRecs.top.length?`<div class="list small" style="margin-top:4px"><p class="muted" style="margin:0">Your last suggestions, from ${esc(fmtMY(C.lastRecs.d))}:</p>${C.lastRecs.top.map((o,j)=>`<p style="margin:0"><b>${j+1}. ${esc(o.act)}</b> (${esc(o.amt)}): volatility ${upct(o.v0,0)} → ${upct(o.v1,0)}</p>`).join('')}</div>`:'';
-    return top+`<div class="card list"><h3>Suggestions to cut risk</h3><p class="small" style="margin:0">Your suggestions show here once the risk model has run. ${what}</p><p class="small muted" style="margin:0">${now}</p>${prob}${lr}${P.run?'':keyBad?'<button class="p" data-iv="go" data-v="inv-setup">Open Setup</button>':'<button class="p" data-iv="refresh">Load prices now</button>'}</div></div></section>`}
+    return top+`<div class="card list"><h3>Suggestions to cut risk</h3><p class="small" style="margin:0">Your suggestions show here once the risk model has run. ${what}</p><p class="small muted" style="margin:0">${now}</p>${prob}${lr}${P.run?'':keyBad?'<button class="p" data-iv="go" data-v="inv-setup">Open Setup</button>':'<button class="p" data-iv="refresh">Load prices now</button>'}</div>${vAsk_safe()}</div></section>`}
   const fac=m.names.map((n,k)=>({l:n,v:m.x[k]}));
   const posC=m.pos.map((s,i)=>({s,pc:m.pc[i],wi:m.wi[i],w:m.w[i]})).sort((a,c)=>c.pc-a.pc);
   const hedges=m.names.map((n,k)=>({n,k,x:m.x[k]})).filter(h=>Math.abs(h.x)>=0.05).map(h=>{
@@ -475,6 +543,7 @@ function vRisk(){
    <p class="small muted" style="margin:0">${m.idio>=0.6?'Most of your risk comes from the names themselves, which is what a stock picker wants.':m.idio>=0.4?'About half your risk is stock picking and half is market and factor exposure.':'Most of your risk is market and factor exposure you could also get with ETFs.'} Model as of ${fmtD(m.asof)}.</p>
    ${m.miss&&m.miss.length?`<p class="small muted" style="margin:0">Rough for now: ${m.miss.length} of the index funds the model compares you against ${m.miss.length>1?'are':'is'} still loading (${esc(m.miss.slice(0,6).join(', '))}), so those tilts read as zero until ${m.miss.length>1?'they arrive':'it arrives'}.</p>`:''}
    ${safeRecs(m,b)}
+   ${vAsk_safe()}
    <div class="card"><h3>Factor tilts</h3><p class="small muted">Portfolio exposure to each factor. Beta is the market line; the others are style and sector spreads.</p>${dvBars(fac,0.5,v=>sg(v))}
    ${big.length?`<div class="small" style="margin-top:12px">${big.map(f=>`<p style="margin:4px 0"><b>${esc(f.l)} ${sg(f.v)}</b>: you ${f.v>0?'gain':'lose'} when ${esc(FACTOR_TIP[f.l]||('the '+f.l+' sector beats the market'))}.</p>`).join('')}</div>`:''}</div>
    <div class="card"><h3>Where the risk comes from</h3><div style="margin-top:10px">${hBars([{l:'Market',v:m.grp.Market},{l:'Styles',v:m.grp.Styles},{l:'Sectors',v:m.grp.Sectors},{l:'Stock-specific',v:m.grp.Idio}],v=>upct(v,0))}</div></div>
@@ -595,6 +664,12 @@ function vSetup(){
     <label class="f">Finnhub key (live prices, news, earnings dates)<input data-f="key:fh" value="${esc(k.fh)}" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
     <div class="row"><button class="g" data-iv="test" data-w="fh" ${k.fh?'':'disabled'}>Test</button>${ts('fh')}</div>
     <p class="small muted">Sign-up pages: twelvedata.com and finnhub.io. Free limits: Twelve Data 8 requests a minute and 800 a day, Finnhub 60 a minute. Toronto listings may not be on Twelve Data's free plan.</p>
+   </div>
+   <div class="card list"><h3>Ask AI (optional)</h3>
+    <p class="small muted">Without a key, Ask in Claude on the Risk page opens Claude with your question and book filled in, on your Claude plan. With your own Anthropic API key here, answers show right in the app instead. That's billed by Anthropic, a few cents a question, and you add credit in the Anthropic console first. Setting a monthly limit there is a good idea.</p>
+    <label class="f">Anthropic API key<input data-f="key:ai" value="${esc(k.ai)}" autocomplete="off" spellcheck="false" autocapitalize="off" type="password"></label>
+    <div class="row"><button class="g" data-iv="test" data-w="ai" ${k.ai?'':'disabled'}>Test</button>${ts('ai')}</div>
+    <p class="small muted">The key stays on this phone, is left out of the backup, and is only ever sent to Anthropic.</p>
    </div>
    <div class="card list"><h3>USD/CAD</h3><p class="small muted">Taken from Twelve Data${C.fx?' ('+C.fx.r.toFixed(4)+', '+ago(C.fx.t)+')':''}. Type a rate here to use your own instead.</p>
     <label class="f">Rate override<input data-f="fx" value="${esc(D.fx.manual||'')}" inputmode="decimal" placeholder="Leave empty to use the live rate"></label></div>
@@ -717,6 +792,10 @@ document.addEventListener('click',e=>{
   else if(k==='rmev'){D.ev=D.ev.filter(x=>x.id!==b.dataset.id);save();H.render()}
   else if(k==='news')loadNews(sel,true);
   else if(k==='earnall')loadEarnAll(true);
+  else if(k==='ask')askApi();
+  else if(k==='askc')askClaude();
+  else if(k==='askq'){const q=ASKCHIPS[+b.dataset.i]||'';D.keys.ai?askApi(q):askClaude(q)}
+  else if(k==='asknew'){askS={draft:'',busy:false,turns:[],msgs:[],ctx:''};H.render()}
   else if(k==='ics'){shareFile(icsFile(),'investing-events.ics','text/calendar')}
 });
 function onField(t){
@@ -730,7 +809,8 @@ function onField(t){
   else if(f.startsWith('th:')&&sel)thOf(sel)[f.slice(3)]=v;
   saveSoon();
 }
-document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.f)onField(e.target)});
+document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.f)onField(e.target);if(e.target.id==='ivask')askS.draft=e.target.value});
+document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('[data-askbtn]'))e.preventDefault()});
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.f)return;onField(t);
   if(t.dataset.f==='p:sym'){const p=D.pos.find(x=>x.id===t.closest('.ivpe').dataset.id);if(p){const s=t.closest('.ivpe').querySelector('[data-f="p:ccy"]');if(s)s.value=p.ccy}}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id!=='fxcad'&&t.id!=='fxusd')return;const h=C.px[FXS],r=(D.demo&&h?h.c[h.c.length-1]:C.fx&&C.fx.r>0?C.fx.r:h&&h.c.length?h.c[h.c.length-1]:null)||fxRate()||FXF;
@@ -748,6 +828,6 @@ window.Invest={
     catch(e){return `<section class="band"><div class="wrap"><p>Something went wrong showing this page: ${esc(e&&e.message||e)}</p></div></section>`}},
   exportData(){return {v:1,pos:D.demo?[]:D.pos,cash:D.demo?{CAD:0,USD:0}:D.cash,th:D.th,ev:D.ev,fx:{manual:D.fx.manual||null}}},
   importData(o){if(!o||typeof o!=='object')return;const keys=D.keys;D=Object.assign(DEF(),{pos:Array.isArray(o.pos)?o.pos:[],cash:Object.assign({CAD:0,USD:0},o.cash||{}),th:o.th||{},ev:Array.isArray(o.ev)?o.ev:[],fx:Object.assign({manual:null},o.fx||{}),keys});save();modelKey='';lastAuto=0},
-  _test:{recs,fast(){GAP={td:0,fh:0,wait:10}},refresh,importRows,parseCSV,runModel,book,ols,icsFile,get D(){return D},get C(){return C},demo,setSel(s){sel=s}}
+  _test:{askCtx,get askS(){return askS},recs,fast(){GAP={td:0,fh:0,wait:10}},refresh,importRows,parseCSV,runModel,book,ols,icsFile,get D(){return D},get C(){return C},demo,setSel(s){sel=s}}
 };
 })();
