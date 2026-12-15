@@ -12,3 +12,10 @@ All data stays in the browser on the device (localStorage). Use Settings > Expor
 ## Install on iPhone
 1. Open the site in Safari.
 2. Tap Share, then Add to Home Screen.
+
+## Investing
+The Invest tab shows a portfolio with day and open P&L in CAD, a factor risk model (beta, style and sector tilts, risk by position, hedges, return attribution), and a page per position with price history, earnings dates, news and your thesis notes. An Events tab makes a calendar file of upcoming earnings and events you add.
+
+- Positions, cash, theses and events are stored on the phone only and go into the Export backup. Nothing about holdings is in this repository.
+- Prices come from free API keys you paste in Setup: Twelve Data (daily history, USD/CAD) and Finnhub (live quotes, company news, earnings dates). Keys stay on the phone and are not in the backup.
+- Import positions from a Questrade CSV export or any CSV with symbol and quantity columns. Try the demo book to see it with made-up prices.

@@ -1,0 +1,632 @@
+/* Life app: Investing section.
+   Portfolio, P&L, factor risk model, per-position news, earnings and thesis notes.
+   Everything personal (positions, theses, keys) stays in this browser's localStorage.
+   Nothing about holdings is in this file. */
+(function(){
+'use strict';
+const LSK='lifeapp.invest.v1', LSC='lifeapp.invest.cache.v1';
+const STY=[['Size','IWM','SPY'],['Value','IWD','IWF'],['Momentum','MTUM','SPY'],['Quality','QUAL','SPY'],['Low vol','USMV','SPY']];
+const SECT={'Technology':'XLK','Semiconductors':'SMH','Communication Services':'XLC','Consumer Discretionary':'XLY','Consumer Staples':'XLP','Industrials':'XLI','Financials':'XLF','Health Care':'XLV','Energy':'XLE','Materials':'XLB','Utilities':'XLU','Real Estate':'XLRE'};
+const SECN=Object.keys(SECT);
+const FACTOR_TIP={Market:'how much you move with the S&P 500',Size:'small caps beating large caps',Value:'cheap stocks beating growth stocks',Momentum:'recent winners keeping on winning','Quality':'profitable, steady companies leading','Low vol':'defensive, low-volatility stocks leading'};
+const LOOK=252, HL=63, REB=21, KEEP=540, FXF=1.38;
+const VIEWS=['inv-port','inv-risk','inv-events','inv-setup','inv-pos'];
+const HOURS={bmo:'before the open',amc:'after the close',dmh:'during market hours'};
+
+let H={go:()=>{},render:()=>{},toast:()=>{}};
+const DEF=()=>({v:1,pos:[],cash:{CAD:0,USD:0},th:{},ev:[],keys:{fh:'',td:''},fx:{manual:null},demo:false});
+const CDEF=()=>({px:{},q:{},news:{},earn:{},surp:{},prof:{},fx:null});
+let D=Object.assign(DEF(),load(LSK)||{});
+let C=Object.assign(CDEF(),load(LSC)||{});
+for(const k of ['cash','th','keys','fx'])D[k]=Object.assign(DEF()[k],D[k]||{});
+if(!Array.isArray(D.pos))D.pos=[];if(!Array.isArray(D.ev))D.ev=[];
+let sel=null, model=null, modelKey='', P={run:false,done:0,total:0,label:'',errs:[],note:''}, lastAuto=0, busy={};
+const test={};
+
+/* ---------- small helpers ---------- */
+function load(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}
+function save(){try{localStorage.setItem(LSK,JSON.stringify(D))}catch(e){H.toast('Could not save on this phone.')}}
+function saveCache(){
+  for(let i=0;i<3;i++){try{localStorage.setItem(LSC,JSON.stringify(C));return}catch(e){
+    // out of space: trim older price history and news, then try again
+    for(const s in C.px){const h=C.px[s];if(h&&h.d.length>300){h.d=h.d.slice(-300);h.c=h.c.slice(-300)}}
+    C.news={};}}
+}
+let saveT=null;const saveSoon=()=>{clearTimeout(saveT);saveT=setTimeout(save,300)};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const today=()=>ymd(new Date());
+const addDays=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return ymd(d)};
+const dDiff=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
+const fmtD=s=>new Date(s+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const fmtT=t=>new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const isCad=s=>/\.(TO|V|NE|CN)$/i.test(s||'');
+const num=v=>{const x=parseFloat(String(v??'').replace(/[$,\s]/g,''));return isNaN(x)?null:x};
+const money=(v,dp=0)=>v==null||isNaN(v)?'–':(v<0?'−':'')+'$'+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:dp,maximumFractionDigits:dp});
+const smoney=v=>v==null||isNaN(v)?'–':(v>0.5?'+':v<-0.5?'−':'')+'$'+Math.abs(Math.round(v)).toLocaleString();
+const pct=(v,dp=1)=>v==null||isNaN(v)?'–':(v>0?'+':v<0?'−':'')+Math.abs(v*100).toFixed(dp)+'%';
+const upct=(v,dp=1)=>v==null||isNaN(v)?'–':(Math.abs(v*100)<0.5*Math.pow(10,-dp)?0:v*100).toFixed(dp)+'%';
+const sg=(v,dp=2)=>v==null||isNaN(v)?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(dp);
+const cl=v=>v>0?'up':v<0?'dn':'';
+const px$=(v)=>v==null?'–':v>=1000?money(v,0):money(v,2);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const safeUrl=u=>/^https?:\/\//i.test(String(u||''))?String(u):'';
+const thOf=s=>D.th[s]||(D.th[s]={thesis:'',right:'',wrong:'',kw:'',log:[]});
+
+/* ---------- prices and book ---------- */
+function quote(sym){
+  const q=C.q[sym],h=C.px[sym];const mp=(D.pos.find(p=>p.sym===sym)||{}).mp;
+  if(q&&q.c>0)return {c:q.c,pc:q.pc||q.c,t:q.t,src:'quote'};
+  if(h&&h.c.length>1){const n=h.c.length;return {c:h.c[n-1],pc:h.c[n-2],t:h.t,src:'close',d:h.d[n-1]}}
+  if(+mp>0)return {c:+mp,pc:+mp,t:null,src:'manual'};
+  return null;
+}
+function fxRate(){if(+D.fx.manual>0)return +D.fx.manual;if(D.demo)return 1.37;return C.fx&&C.fx.r>0?C.fx.r:null}
+function book(){
+  const fxr=fxRate(),fx=fxr||FXF;
+  const rows=D.pos.filter(p=>p.sym&&p.sh).map(p=>{
+    const q=quote(p.sym),m=p.ccy==='USD'?fx:1,px=q?q.c:null,cost=+p.cost||null;
+    const mv=px!=null?p.sh*px*m:(cost?p.sh*cost*m:0);
+    return Object.assign({},p,{q,px,m,mv,day:q?p.sh*(q.c-q.pc)*m:0,dayp:q&&q.pc?q.c/q.pc-1:null,
+      pl:px!=null&&cost?p.sh*(px-cost)*m:null,plp:px!=null&&cost?(px/cost-1)*(p.sh<0?-1:1):null,cb:cost?Math.abs(p.sh*cost*m):null});
+  });
+  const cash=(+D.cash.CAD||0)+(+D.cash.USD||0)*fx;
+  const inv=rows.reduce((a,r)=>a+r.mv,0),nav=inv+cash;
+  rows.forEach(r=>r.w=nav?r.mv/nav:0);
+  const day=rows.reduce((a,r)=>a+r.day,0),pl=rows.reduce((a,r)=>a+(r.pl||0),0),cb=rows.reduce((a,r)=>a+(r.cb||0),0);
+  const lg=rows.filter(r=>r.mv>0).reduce((a,r)=>a+r.mv,0),sh=rows.filter(r=>r.mv<0).reduce((a,r)=>a+r.mv,0);
+  const usdNeeded=rows.some(r=>r.ccy==='USD')||+D.cash.USD;
+  const qt=rows.map(r=>r.q&&r.q.src!=='manual'&&r.q.t).filter(Boolean);
+  return {rows,cash,nav,fx,fxOk:!!fxr||!usdNeeded,day,dayp:nav-day?day/(nav-day):0,pl,plp:cb?pl/cb:null,long:lg,short:sh,
+    unpriced:rows.filter(r=>!r.q||r.q.src==='manual').map(r=>r.sym),asof:qt.length?Math.min(...qt):null};
+}
+
+/* ---------- factor risk model (port of the Python risk monitor) ---------- */
+function rets(h){const m=new Map();if(!h)return m;for(let i=1;i<h.d.length;i++){const a=h.c[i-1],b=h.c[i];if(a>0&&b>0)m.set(h.d[i],b/a-1)}return m}
+function factorSyms(secs){return [...new Set(['SPY',...STY.flatMap(s=>[s[1],s[2]]),...secs.map(s=>SECT[s])])]}
+function buildFactors(secs){
+  const need=factorSyms(secs),miss=need.filter(s=>!C.px[s]||C.px[s].d.length<LOOK+10);
+  if(miss.length)return {miss};
+  const R={};need.forEach(s=>R[s]=rets(C.px[s]));
+  const dates=[...R.SPY.keys()].filter(d=>need.every(s=>R[s].has(d))).sort();
+  const names=['Market',...STY.map(s=>s[0]),...secs];
+  const F=names.map(()=>new Float64Array(dates.length));
+  dates.forEach((d,t)=>{const m=R.SPY.get(d);F[0][t]=m;STY.forEach((s,j)=>F[1+j][t]=R[s[1]].get(d)-R[s[2]].get(d));secs.forEach((sc,j)=>F[6+j][t]=R[SECT[sc]].get(d)-m)});
+  return {dates,names,F};
+}
+function solve(A,b){ // Gaussian elimination with partial pivoting
+  const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;[M[c],M[p]]=[M[p],M[c]];
+    const v=M[c][c];if(Math.abs(v)<1e-14)continue;for(let r=0;r<n;r++){if(r===c)continue;const f=M[r][c]/v;if(f)for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k]}}
+  return M.map((r,i)=>Math.abs(r[i])<1e-14?0:r[n]/r[i]);
+}
+function ols(X,y){
+  const n=y.length,p=X[0].length+1,A=Array.from({length:p},()=>new Array(p).fill(0)),v=new Array(p).fill(0);
+  for(let t=0;t<n;t++){const row=[1,...X[t]];for(let i=0;i<p;i++){v[i]+=row[i]*y[t];for(let j=i;j<p;j++)A[i][j]+=row[i]*row[j]}}
+  for(let i=0;i<p;i++)for(let j=0;j<i;j++)A[i][j]=A[j][i];
+  for(let i=1;i<p;i++)A[i][i]+=1e-9*n;
+  const b=solve(A,v),res=new Array(n);let ss=0;
+  for(let t=0;t<n;t++){let f=b[0];for(let i=1;i<p;i++)f+=b[i]*X[t][i-1];res[t]=y[t]-f;ss+=res[t]*res[t]}
+  return {a:b[0],b:b.slice(1),res,s2:ss/Math.max(1,n-p)};
+}
+function ewmaCov(F,T){
+  const K=F.length,lam=Math.pow(.5,1/HL);let ws=0;const w=new Float64Array(T);
+  for(let t=0;t<T;t++){w[t]=Math.pow(lam,T-1-t);ws+=w[t]}
+  const mu=F.map(f=>{let s=0;for(let t=0;t<T;t++)s+=w[t]*f[t];return s/ws});
+  const S=Array.from({length:K},()=>new Array(K).fill(0));
+  for(let i=0;i<K;i++)for(let j=i;j<K;j++){let s=0;for(let t=0;t<T;t++)s+=w[t]*(F[i][t]-mu[i])*(F[j][t]-mu[j]);S[i][j]=S[j][i]=s/ws*252}
+  return S;
+}
+const mv=(M,x)=>M.map(r=>r.reduce((a,v,j)=>a+v*x[j],0));
+const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+function runModel(bk){
+  const pos=bk.rows.filter(r=>r.mv&&C.px[r.sym]&&C.px[r.sym].d.length>60);
+  const skipped=bk.rows.filter(r=>!pos.includes(r)).map(r=>r.sym);
+  if(!pos.length)return {err:'nohist',skipped};
+  const secs=[...new Set(pos.map(r=>r.sector).filter(s=>SECT[s]))];
+  const fac=buildFactors(secs);if(fac.miss)return {err:'nofactors',miss:fac.miss};
+  const T=fac.dates.length,K=fac.names.length;if(T<LOOK+5)return {err:'short'};
+  const SR=pos.map(r=>rets(C.px[r.sym]));
+  const fit=k=>pos.map((r,i)=>{
+    const cols=[0,1,2,3,4,5],si=fac.names.indexOf(r.sector);if(si>=6)cols.push(si);
+    const X=[],y=[],ds=[];
+    for(let t=Math.max(0,k-LOOK);t<k;t++){const d=fac.dates[t],v=SR[i].get(d);if(v!==undefined&&Math.abs(v)<0.6){X.push(cols.map(c=>fac.F[c][t]));y.push(v);ds.push(d)}}
+    const b=new Array(K).fill(0);
+    if(y.length<60){const m=y.reduce((a,v)=>a+v,0)/(y.length||1);return {b,s2:y.length>2?y.reduce((a,v)=>a+(v-m)**2,0)/(y.length-1):0.0004,ok:false,n:y.length}}
+    const o=ols(X,y);cols.forEach((c,j)=>b[c]=o.b[j]);
+    return {b,s2:o.s2,ok:true,n:y.length,res:o.res,ds};
+  });
+  const cur=fit(T),w=pos.map(r=>r.w);
+  const x=new Array(K).fill(0);cur.forEach((f,i)=>f.b.forEach((v,k)=>x[k]+=w[i]*v));
+  const Fm=ewmaCov(fac.F,T),Fx=mv(Fm,x),fvar=dot(x,Fx);
+  const s2a=cur.map(f=>f.s2*252),spec=w.reduce((a,v,i)=>a+v*v*s2a[i],0),tot=fvar+spec,vol=Math.sqrt(Math.max(tot,0));
+  const fc=x.map((v,k)=>tot?v*Fx[k]/tot:0);
+  const pc=pos.map((r,i)=>tot?(w[i]*dot(cur[i].b,Fx)+w[i]*w[i]*s2a[i])/tot:0);
+  const wi=pos.map((r,i)=>{const x2=x.map((v,k)=>v-w[i]*cur[i].b[k]);const t2=dot(x2,mv(Fm,x2))+spec-w[i]*w[i]*s2a[i];return Math.sqrt(Math.max(t2,0))-vol});
+  const grp={Market:fc[0],Styles:fc.slice(1,6).reduce((a,v)=>a+v,0),Sectors:fc.slice(6).reduce((a,v)=>a+v,0),Idio:tot?spec/tot:0};
+  // attribution: betas refit every 21 days with only earlier data, current weights held through history
+  const at={d:[],tot:[],mkt:[],sty:[],sec:[],idio:[]};let c=[0,0,0,0,0];
+  for(let k=LOOK;k<T;k+=REB){
+    const fk=fit(k),xk=new Array(K).fill(0);fk.forEach((f,i)=>f.b.forEach((v,j)=>xk[j]+=w[i]*v));
+    for(let t=k;t<Math.min(k+REB,T);t++){const d=fac.dates[t];let rp=0;SR.forEach((m,i)=>{const v=m.get(d);if(v!==undefined&&Math.abs(v)<0.6)rp+=w[i]*v});
+      const mk=xk[0]*fac.F[0][t];let st=0,se=0;for(let j=1;j<6;j++)st+=xk[j]*fac.F[j][t];for(let j=6;j<K;j++)se+=xk[j]*fac.F[j][t];
+      c=[c[0]+rp,c[1]+mk,c[2]+st,c[3]+se,c[4]+rp-mk-st-se];at.d.push(d);at.tot.push(c[0]);at.mkt.push(c[1]);at.sty.push(c[2]);at.sec.push(c[3]);at.idio.push(c[4])}
+  }
+  // residual correlation between names over the current window
+  const pairs=[];
+  for(let i=0;i<pos.length;i++)for(let j=i+1;j<pos.length;j++){
+    if(!cur[i].ok||!cur[j].ok)continue;const mj=new Map(cur[j].ds.map((d,t)=>[d,cur[j].res[t]]));const a=[],b=[];
+    cur[i].ds.forEach((d,t)=>{const v=mj.get(d);if(v!==undefined){a.push(cur[i].res[t]);b.push(v)}});
+    if(a.length<60)continue;const ma=a.reduce((s,v)=>s+v,0)/a.length,mb=b.reduce((s,v)=>s+v,0)/b.length;let sab=0,saa=0,sbb=0;
+    a.forEach((v,t)=>{sab+=(v-ma)*(b[t]-mb);saa+=(v-ma)**2;sbb+=(b[t]-mb)**2});const r=sab/Math.sqrt(saa*sbb||1);pairs.push([pos[i].sym,pos[j].sym,r]);
+  }
+  pairs.sort((p,q)=>Math.abs(q[2])-Math.abs(p[2]));
+  const per={};pos.forEach((r,i)=>per[r.sym]={b:cur[i].b,beta:cur[i].b[0],spec:Math.sqrt(s2a[i]),pc:pc[i],wi:wi[i],ok:cur[i].ok,sector:r.sector});
+  return {names:fac.names,x,fc,pc,wi,grp,vol,fvol:Math.sqrt(Math.max(fvar,0)),svol:Math.sqrt(spec),idio:tot?spec/tot:0,
+    var95:1.645*vol/Math.sqrt(252)*bk.nav,pos:pos.map(r=>r.sym),w,at,pairs:pairs.filter(p=>Math.abs(p[2])>=0.25).slice(0,5),per,skipped,asof:fac.dates[T-1],days:T};
+}
+function getModel(bk){
+  const key=JSON.stringify([D.pos.map(p=>[p.sym,p.sh,p.ccy,p.sector]),D.cash,fxRate(),Object.keys(C.px).map(s=>C.px[s].t),Object.keys(C.q).length]);
+  if(key!==modelKey){modelKey=key;try{model=runModel(bk)}catch(e){model={err:'fail',msg:String(e&&e.message||e)}}}
+  return model;
+}
+
+/* ---------- data services ---------- */
+class ApiErr extends Error{constructor(kind,msg){super(msg||kind);this.kind=kind}}
+async function getJSON(url){
+  if(navigator.onLine===false)throw new ApiErr('offline','This phone is offline.');
+  let r;try{r=await fetch(url,{cache:'no-store'})}catch(e){throw new ApiErr('blocked','The browser could not reach the data service.')}
+  let j=null;try{j=await r.json()}catch(e){}
+  if(r.status===401)throw new ApiErr('key',(j&&(j.error||j.message))||'The key was refused.');
+  if(r.status===403)throw new ApiErr('plan',(j&&(j.error||j.message))||'This data is not on the free plan.');
+  if(r.status===429)throw new ApiErr('rate','Too many requests for the free plan right now.');
+  if(!r.ok)throw new ApiErr('http','The service answered with error '+r.status+'.');
+  return j;
+}
+let tdLast=0,fhLast=0,GAP={td:8000,fh:1100,wait:61000};
+let tdQ=Promise.resolve(),fhQ=Promise.resolve();
+function gate(which,gap){const prev=which==='td'?tdQ:fhQ;const p=prev.then(async()=>{const last=which==='td'?tdLast:fhLast;const w=last+gap-Date.now();if(w>0)await sleep(w);if(which==='td')tdLast=Date.now();else fhLast=Date.now()});
+  if(which==='td')tdQ=p.catch(()=>{});else fhQ=p.catch(()=>{});return p}
+async function td(path,params){
+  await gate('td',GAP.td);
+  const j=await getJSON('https://api.twelvedata.com/'+path+'?'+new URLSearchParams(Object.assign({},params,{apikey:D.keys.td})));
+  if(j&&j.status==='error'){const c=+j.code,msg=String(j.message||'No data.').replace(/\*\*/g,'');throw new ApiErr(c===429?'rate':c===401?'key':c===403||/plan/i.test(msg)?'plan':'data',/plan/i.test(msg)?'Not on the free Twelve Data plan.':msg)}
+  return j;
+}
+async function tdR(path,params){
+  try{return await td(path,params)}catch(e){if(e.kind!=='rate')throw e;P.label='Waiting a minute for the free data limit';H.render();await sleep(GAP.wait);return td(path,params)}
+}
+async function fh(path,params){
+  await gate('fh',GAP.fh);
+  return getJSON('https://finnhub.io/api/v1/'+path+'?'+new URLSearchParams(Object.assign({},params,{token:D.keys.fh})));
+}
+function tdSym(s){const m=String(s).match(/^(.*)\.(TO|V|NE|CN)$/i);if(!m)return {symbol:s};return {symbol:m[1],exchange:{TO:'TSX',V:'TSXV',NE:'NEO',CN:'CSE'}[m[2].toUpperCase()]}}
+async function fetchHist(sym,force){
+  const h=C.px[sym];let n=KEEP;
+  if(h&&h.d.length>LOOK&&!force){const gap=dDiff(h.d[h.d.length-1],today());n=Math.min(KEEP,Math.max(5,gap+5))}
+  const j=await tdR('time_series',Object.assign(tdSym(sym),{interval:'1day',outputsize:n}));
+  const vals=(j&&j.values||[]).map(v=>[String(v.datetime).slice(0,10),+v.close]).filter(v=>v[1]>0);
+  if(!vals.length)throw new ApiErr('data','No price history came back.');
+  const m=new Map(h&&!force?h.d.map((d,i)=>[d,h.c[i]]):[]);vals.forEach(([d,c])=>m.set(d,c));
+  const ds=[...m.keys()].sort().slice(-KEEP);C.px[sym]={d:ds,c:ds.map(d=>m.get(d)),t:Date.now()};
+}
+const stale=(s,ms)=>!C.px[s]||Date.now()-C.px[s].t>ms;
+function syms(){return [...new Set(D.pos.filter(p=>p.sym&&p.sh).map(p=>p.sym))]}
+async function refresh(force){
+  if(P.run||D.demo)return;const ss=syms();if(!ss.length)return;
+  if(!D.keys.fh&&!D.keys.td){P.note='nokeys';return}
+  P={run:true,done:0,total:0,label:'Updating prices',errs:[],note:''};H.render();
+  const stop=e=>['blocked','key','offline'].includes(e.kind);
+  try{
+    if(D.keys.fh){
+      for(const s of ss){if(isCad(s))continue;P.label='Live price for '+s;
+        try{const q=await fh('quote',{symbol:s});if(q&&q.c>0)C.q[s]={c:q.c,pc:q.pc,t:Date.now()};else delete C.q[s]}
+        catch(e){P.errs.push('Finnhub, '+s+': '+e.message);if(stop(e))break}
+        if(!C.prof[s]){try{const p=await fh('stock/profile2',{symbol:s});C.prof[s]=p&&p.name?{name:p.name,ind:p.finnhubIndustry||'',ccy:p.currency||''}:{none:1};applyProfile(s)}catch(e){if(stop(e))break}}
+      }
+      saveCache();H.render();
+    }
+    if(D.keys.td){
+      const usd=D.pos.some(p=>p.ccy==='USD')||+D.cash.USD;
+      if(usd&&!(+D.fx.manual>0)&&(!C.fx||Date.now()-C.fx.t>6*36e5||force)){
+        P.label='USD/CAD rate';try{const j=await tdR('exchange_rate',{symbol:'USD/CAD'});if(+j.rate>0)C.fx={r:+j.rate,t:Date.now()}}catch(e){P.errs.push('USD/CAD: '+e.message);if(stop(e))throw e}
+      }
+      const secs=[...new Set(D.pos.map(p=>p.sector).filter(s=>SECT[s]))];
+      const need=[...ss,...factorSyms(secs)].filter(s=>force||stale(s,12*36e5));
+      P.total=need.length;P.done=0;
+      for(const s of need){P.label='Price history '+(P.done+1)+' of '+need.length+': '+s;H.render();
+        try{await fetchHist(s,force)}catch(e){P.errs.push(s+': '+e.message);if(stop(e))break}
+        P.done++;if(P.done%4===0)saveCache();
+      }
+    }
+  }catch(e){}
+  finally{P.run=false;P.label='';saveCache();modelKey='';H.render()}
+}
+const IND={semiconductors:'Semiconductors',technology:'Technology','electrical equipment':'Industrials',machinery:'Industrials','aerospace & defense':'Industrials','building':'Industrials','construction':'Industrials',logistics:'Industrials','road & rail':'Industrials','airlines':'Industrials','industrial conglomerates':'Industrials','commercial services & supplies':'Industrials','professional services':'Industrials','trading companies & distributors':'Industrials',retail:'Consumer Discretionary','hotels, restaurants & leisure':'Consumer Discretionary','textiles, apparel & luxury goods':'Consumer Discretionary',automobiles:'Consumer Discretionary','auto components':'Consumer Discretionary','leisure products':'Consumer Discretionary','household durables':'Consumer Discretionary','diversified consumer services':'Consumer Discretionary','consumer products':'Consumer Staples','food products':'Consumer Staples',beverages:'Consumer Staples',tobacco:'Consumer Staples','food & staples retailing':'Consumer Staples','personal products':'Consumer Staples',media:'Communication Services',telecommunication:'Communication Services',communications:'Communication Services',banking:'Financials',financial:'Financials','financial services':'Financials',insurance:'Financials','capital markets':'Financials',pharmaceuticals:'Health Care',biotechnology:'Health Care','health care':'Health Care','life sciences tools & services':'Health Care',energy:'Energy','oil & gas':'Energy',chemicals:'Materials',metals:'Materials','metals & mining':'Materials',packaging:'Materials',utilities:'Utilities','real estate':'Real Estate'};
+function applyProfile(s){const pr=C.prof[s];if(!pr||pr.none)return;let ch=false;
+  D.pos.forEach(p=>{if(p.sym!==s)return;if(!p.name){p.name=pr.name;ch=true}if(!p.sector&&pr.ind){const g=IND[pr.ind.toLowerCase()];if(g){p.sector=g;ch=true}}});if(ch)save()}
+async function loadNews(s,force){
+  if(!D.keys.fh||busy['n'+s])return;const c=C.news[s];if(c&&!force&&Date.now()-c.t<20*6e4)return;
+  busy['n'+s]=1;try{const j=await fh('company-news',{symbol:s,from:addDays(today(),-21),to:today()});
+    C.news[s]={t:Date.now(),items:(Array.isArray(j)?j:[]).sort((a,b)=>b.datetime-a.datetime).slice(0,30).map(n=>({h:n.headline,s:n.source,u:n.url,t:n.datetime*1000,x:String(n.summary||'').slice(0,280)}))};saveCache()}
+  catch(e){C.news[s]={t:Date.now(),err:e.message,items:(c&&c.items)||[]}}
+  finally{delete busy['n'+s];H.render()}
+}
+async function loadEarn(s,force){
+  if(!D.keys.fh||busy['e'+s])return;const c=C.earn[s];if(c&&!force&&Date.now()-c.t<12*36e5)return;
+  busy['e'+s]=1;try{
+    const j=await fh('calendar/earnings',{symbol:s,from:addDays(today(),-400),to:addDays(today(),200)});
+    const list=((j&&j.earningsCalendar)||[]).map(e=>({d:e.date,h:e.hour||'',eps:e.epsEstimate,epsA:e.epsActual,rev:e.revenueEstimate,revA:e.revenueActual,q:e.quarter,y:e.year})).sort((a,b)=>a.d<b.d?-1:1);
+    C.earn[s]={t:Date.now(),list};
+    try{const su=await fh('stock/earnings',{symbol:s});C.surp[s]=(Array.isArray(su)?su:[]).slice(0,4).map(e=>({p:e.period,a:e.actual,e:e.estimate,sp:e.surprisePercent}))}catch(e){}
+    saveCache()}
+  catch(e){C.earn[s]={t:Date.now(),err:e.message,list:(c&&c.list)||[]}}
+  finally{delete busy['e'+s];H.render()}
+}
+async function loadEarnAll(force){for(const s of syms())if(!isCad(s))await loadEarn(s,force)}
+function nextEarn(s){const l=C.earn[s]&&C.earn[s].list||[];const t=today();return l.find(e=>e.d>=t)||null}
+function lastEarn(s){const l=C.earn[s]&&C.earn[s].list||[];const t=today();return [...l].reverse().find(e=>e.d<t)||null}
+function autoRefresh(){
+  if(D.demo||P.run||Date.now()-lastAuto<120000||!syms().length||(!D.keys.fh&&!D.keys.td))return;
+  const qOld=syms().filter(s=>!isCad(s)).some(s=>!C.q[s]||Date.now()-C.q[s].t>3*6e4)&&D.keys.fh;
+  const secs=[...new Set(D.pos.map(p=>p.sector).filter(s=>SECT[s]))];
+  const hOld=D.keys.td&&[...syms(),...factorSyms(secs)].some(s=>stale(s,12*36e5));
+  if(qOld||hOld){lastAuto=Date.now();setTimeout(()=>refresh(false),30)}
+}
+async function testKey(which){
+  test[which]={run:1};H.render();
+  try{if(which==='fh'){const q=await fh('quote',{symbol:'SPY'});test.fh=q&&q.c>0?{ok:1,msg:'Works. SPY is at '+money(q.c,2)+'.'}:{msg:'Reached Finnhub, but it sent no price back.'}}
+    else{const j=await td('exchange_rate',{symbol:'USD/CAD'});test.td={ok:1,msg:'Works. USD/CAD is '+(+j.rate).toFixed(4)+'.'};C.fx={r:+j.rate,t:Date.now()};saveCache()}}
+  catch(e){test[which]={msg:e.kind==='blocked'?'The browser could not reach the service. Check the connection, or the service may block apps like this one.':e.kind==='key'?'The key was refused. Copy it again from the site.':e.message}}
+  H.render();
+}
+
+/* ---------- demo book with made-up prices ---------- */
+function demo(){
+  let seed=42;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296};
+  const nrm=()=>{let u=0,v=0;while(!u)u=rnd();while(!v)v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+  const ds=[];const d=new Date();d.setDate(d.getDate()-1);while(ds.length<KEEP){if(d.getDay()%6)ds.unshift(ymd(d));d.setDate(d.getDate()-1)}
+  const N=ds.length,mk=[],st=STY.map(()=>[]),sec={};SECN.forEach(s=>sec[s]=[]);
+  for(let t=0;t<N;t++){mk.push(0.0004+0.011*nrm());st.forEach(a=>a.push(0.004*nrm()));SECN.forEach(s=>sec[s].push(0.006*nrm()))}
+  const path=(r,p0)=>{const c=[p0];for(let t=1;t<N;t++)c.push(c[t-1]*(1+r[t]));return {d:ds.slice(),c:c.map(v=>Math.round(v*100)/100),t:Date.now(),demo:1}};
+  const px={};const gro=mk.map((m,t)=>m+0.3*nrm()*0.003);
+  px.SPY=path(mk,500);px.IWM=path(mk.map((m,t)=>m+st[0][t]),210);px.IWF=path(gro,380);px.IWD=path(gro.map((g,t)=>g+st[1][t]),180);
+  px.MTUM=path(mk.map((m,t)=>m+st[2][t]),190);px.QUAL=path(mk.map((m,t)=>m+st[3][t]),170);px.USMV=path(mk.map((m,t)=>m+st[4][t]),85);
+  SECN.forEach(s=>px[SECT[s]]=path(mk.map((m,t)=>m+sec[s][t]),100));
+  const book=[['NVDA',40,'USD','Semiconductors',[1.6,0.2,-0.6,0.8,0.2,-0.5],95],['AMD',60,'USD','Semiconductors',[1.7,0.3,-0.4,0.5,0,-0.6],120],['ANET',50,'USD','Technology',[1.3,0.1,-0.5,0.6,0.3,-0.3],70],
+    ['DELL',30,'USD','Technology',[1.2,0.2,0.3,0.2,0,-0.2],100],['CAT',15,'USD','Industrials',[1.0,0,0.5,0.2,0.2,0],300],['ETN',20,'USD','Industrials',[1.1,0,0.1,0.5,0.3,-0.1],250],
+    ['COST',8,'USD','Consumer Staples',[0.7,-0.2,-0.2,0.2,0.5,0.6],700],['SHOP.TO',50,'CAD','Technology',[1.5,0.5,-0.7,0.6,-0.3,-0.6],90],['ATD.TO',60,'CAD','Consumer Staples',[0.6,0,0.3,0,0.4,0.5],70]];
+  const pos=book.map(([s,sh,ccy,sc,b,p0])=>{const r=mk.map((m,t)=>b[0]*m+b.slice(1).reduce((a,v,j)=>a+v*st[j][t],0)+sec[sc][t]+0.017*nrm());
+    px[s]=path(r,p0*(0.8+0.4*rnd()));return {id:nid(),sym:s,sh,cost:Math.round(px[s].c[N-260]*100)/100,ccy,sector:sc,name:''}});
+  C=CDEF();C.px=px;D.pos=pos;D.cash={CAD:3000,USD:500};D.demo=true;save();saveCache();modelKey='';
+}
+function leaveDemo(){D.pos=[];D.cash={CAD:0,USD:0};D.demo=false;C=CDEF();save();saveCache();modelKey=''}
+
+/* ---------- drawing ---------- */
+function lineSvg(series,opt={}){
+  const all=series.flatMap(s=>s.v.filter(v=>v!=null&&isFinite(v)));if(!all.length)return '';
+  let lo=Math.min(...all),hi=Math.max(...all);if(opt.zero){lo=Math.min(lo,0);hi=Math.max(hi,0)}if(hi-lo<1e-9){hi+=1;lo-=1}
+  const pad=(hi-lo)*0.06;lo-=pad;hi+=pad;const W=300,Hh=120,n=Math.max(...series.map(s=>s.v.length));
+  const X=i=>i/(Math.max(1,n-1))*W,Y=v=>Hh-(v-lo)/(hi-lo)*Hh;
+  const paths=series.map(s=>{let d='';s.v.forEach((v,i)=>{if(v==null||!isFinite(v))return;d+=(d?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)});
+    return `<path d="${d}" fill="none" style="stroke:${s.col}" stroke-width="${s.w||2}" ${s.dash?'stroke-dasharray="4 4"':''} vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`}).join('');
+  const z=opt.zero&&lo<0&&hi>0?`<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" style="stroke:var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`:'';
+  const hl=(opt.hlines||[]).map(h=>`<line x1="0" x2="${W}" y1="${Y(h.v).toFixed(1)}" y2="${Y(h.v).toFixed(1)}" style="stroke:${h.col}" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`).join('');
+  return `<svg class="ivch" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(opt.label||'Chart')}">${z}${hl}${paths}</svg>`;
+}
+function dvBars(items,scale,fmt){
+  const mx=Math.max(scale||0,...items.map(i=>Math.abs(i.v)))||1;
+  return '<div class="dv">'+items.map(i=>{const w=Math.min(50,Math.abs(i.v)/mx*50);
+    return `<div class="dvr"><span>${esc(i.l)}</span><div class="dvt"><i class="${i.v<0?'n':'p'}" style="${i.v<0?'right:50%':'left:50%'};width:${w.toFixed(1)}%"></i></div><b class="${cl(i.v)}">${fmt(i.v)}</b></div>`}).join('')+'</div>';
+}
+function hBars(items,fmt){const mx=Math.max(...items.map(i=>Math.abs(i.v)),1e-9);
+  return '<div class="bars">'+items.map(i=>`<div class="bar"><span>${esc(i.l)}</span><div class="tr"><div style="width:${Math.max(1,Math.abs(i.v)/mx*100).toFixed(1)}%${i.v<0?';background:var(--mute)':''}"></div></div><span class="v">${fmt(i.v)}</span></div>`).join('')+'</div>'}
+function prog(){
+  if(!P.run)return '';
+  const w=P.total?Math.round(P.done/P.total*100):0;
+  return `<div class="card ivprog" role="status"><div class="small"><b>${esc(P.label||'Updating')}</b></div>${P.total?`<div class="ivpt"><div style="width:${w}%"></div></div><div class="small muted">The free price plan allows 8 requests a minute, so the first load is slow. Later updates only fetch what changed.</div>`:''}</div>`;
+}
+function errs(){return P.errs.length&&!P.run?`<details class="card"><summary class="small"><b>${P.errs.length} item${P.errs.length>1?'s':''} did not update</b></summary><ul class="small">${P.errs.slice(0,12).map(e=>'<li>'+esc(e)+'</li>').join('')}</ul></details>`:''}
+const demoBadge=()=>D.demo?`<div class="warnb small">This is a demo book with made-up prices, so you can see how it works. Add your own positions in Setup to replace it.</div>`:'';
+
+/* ---------- views ---------- */
+function vEmpty(){
+  return `<section class="band"><div class="wrap list"><h1>Investing</h1>
+  <p class="muted">Your positions, P&L, factor risk, news and earnings dates in one place. Your holdings stay on this phone.</p>
+  <div class="card list"><h3>Get started</h3>
+  <p class="small">1. Add your positions in Setup, by hand or from a CSV you export from Questrade.</p>
+  <p class="small">2. Add two free data keys in Setup: Twelve Data for price history and Finnhub for live prices, news and earnings dates.</p>
+  <div class="row"><button class="p" data-iv="go" data-v="inv-setup">Open Setup</button><button class="g" data-iv="demo">Try a demo book</button></div></div></div></section>`;
+}
+function vPort(){
+  if(!D.pos.length)return vEmpty();
+  const b=book(),rows=[...b.rows].sort((x,y)=>Math.abs(y.mv)-Math.abs(x.mv));
+  const t=today(),soon=rows.map(r=>({r,e:nextEarn(r.sym)})).filter(x=>x.e&&dDiff(t,x.e.d)<=21).sort((a,c)=>a.e.d<c.e.d?-1:1);
+  const noTh=rows.filter(r=>!(D.th[r.sym]&&D.th[r.sym].thesis)).length;
+  const secW={};rows.forEach(r=>{const k=r.sector||'No sector';secW[k]=(secW[k]||0)+r.w});
+  const asof=b.asof?'Prices '+ago(b.asof):'No prices yet';
+  return `<section class="band ink"><div class="wrap">
+   <p class="small muted2" style="margin:0">Portfolio value · CAD</p><div class="big">${money(b.nav)}</div>
+   <div class="stats"><div class="stat"><b class="${cl(b.day)}">${b.asof||D.demo?smoney(b.day):'–'}</b><span>Today ${b.asof||D.demo?pct(b.dayp,2):''}</span></div>
+   <div class="stat"><b class="${cl(b.pl)}">${b.rows.some(r=>r.pl!=null)?smoney(b.pl):'–'}</b><span>Open P&L ${b.rows.some(r=>r.pl!=null)?pct(b.plp):''}</span></div>
+   <div class="stat"><b>${money(b.cash)}</b><span>Cash</span></div></div>
+   <div class="row small" style="margin-top:14px"><span class="grow muted2">${esc(asof)} · USD/CAD ${b.fx.toFixed(4)}${b.fxOk?'':' (placeholder, set it in Setup)'}</span>${D.demo?'':`<button class="wg" data-iv="refresh" ${P.run?'disabled':''}>Refresh</button>`}</div>
+  </div></section>
+  <section class="band"><div class="wrap list">${demoBadge()}${prog()}${errs()}
+   ${P.note==='nokeys'||(!D.demo&&!D.keys.fh&&!D.keys.td)?`<div class="warnb small">No prices yet. Add your free data keys in <a href="#inv-setup" data-iv="go" data-v="inv-setup">Setup</a> to see live values and risk.</div>`:''}
+   ${b.unpriced.length&&!P.run&&(D.keys.fh||D.keys.td)?`<div class="small muted">No price yet for ${esc(b.unpriced.join(', '))}. Values use your cost until one comes in.</div>`:''}
+   <div class="card"><div class="row"><h3 class="grow">Positions</h3><span class="small muted">${rows.length} names</span></div>
+   <div class="ivlist">${rows.map(r=>`<button class="ivrow" data-iv="pos" data-s="${esc(r.sym)}">
+     <div class="ivl"><b>${esc(r.sym)}</b><span>${esc(r.name||r.sector||'')}</span></div>
+     <div class="ivr"><b>${money(r.mv)}</b><span class="${cl(r.dayp)}">${r.dayp==null?'':pct(r.dayp,2)+' today'}</span></div>
+     <div class="ivs small muted">${r.sh} × ${px$(r.px)} ${esc(r.ccy)} · ${upct(r.w)} of book${r.plp!=null?` · <span class="${cl(r.pl)}">${pct(r.plp)} open</span>`:''}</div></button>`).join('')}</div></div>
+   <div class="grid2">
+    <div class="card"><h3>Book</h3><div class="kv" style="margin-top:10px"><div><span>Long</span>${upct(b.long/b.nav)}</div><div><span>Short</span>${upct(-b.short/b.nav)}</div><div><span>Net</span>${upct((b.long+b.short)/b.nav)}</div><div><span>Gross</span>${upct((b.long-b.short)/b.nav)}</div></div></div>
+    <div class="card"><h3>By sector</h3><div style="margin-top:10px">${hBars(Object.entries(secW).sort((a,c)=>c[1]-a[1]).map(([l,v])=>({l:l.replace('Consumer ','Cons. ').replace('Communication Services','Comm.').replace('Semiconductors','Semis').replace('Technology','Tech').replace('Industrials','Indust.'),v})),v=>upct(v))}</div></div>
+   </div>
+   ${soon.length?`<div class="card"><h3>Earnings in the next 3 weeks</h3><div class="ivlist">${soon.map(x=>`<button class="ivrow" data-iv="pos" data-s="${esc(x.r.sym)}"><div class="ivl"><b>${esc(x.r.sym)}</b><span>${fmtD(x.e.d)}${x.e.h&&HOURS[x.e.h]?', '+HOURS[x.e.h]:''}</span></div><div class="ivr"><span class="small muted">${dDiff(t,x.e.d)===0?'Today':'in '+dDiff(t,x.e.d)+' d'}</span></div></button>`).join('')}</div></div>`:''}
+   ${noTh?`<div class="hint">${noTh} of ${rows.length} names have no thesis written yet. Tap a name to add one.</div>`:''}
+  </div></section>`;
+}
+function vRisk(){
+  if(!D.pos.length)return vEmpty();
+  const b=book();
+  const top=`<section class="band"><div class="wrap list">${demoBadge()}${prog()}${errs()}`;
+  if(!D.demo&&!D.keys.td)return top+`<div class="card list"><h3>Risk needs price history</h3><p class="small">The factor model regresses each name on ETF factors over the last year, so it needs daily prices. Add a free Twelve Data key in Setup and it loads here.</p><button class="p" data-iv="go" data-v="inv-setup">Open Setup</button></div></div></section>`;
+  const m=getModel(b);
+  if(m.err){const msg=m.err==='nofactors'?`Waiting for price history on ${m.miss.length} factor ETF${m.miss.length>1?'s':''} (${esc(m.miss.slice(0,6).join(', '))}${m.miss.length>6?'…':''}).`:m.err==='nohist'?'Waiting for price history on your names.':m.err==='short'?'Not enough shared history yet. The model needs about a year of daily prices.':'The model could not run: '+esc(m.msg||'');
+    return top+`<div class="card list"><p>${msg}</p>${P.run?'':'<button class="p" data-iv="refresh">Load prices now</button>'}</div></div></section>`}
+  const fac=m.names.map((n,k)=>({l:n,v:m.x[k]}));
+  const posC=m.pos.map((s,i)=>({s,pc:m.pc[i],wi:m.wi[i],w:m.w[i]})).sort((a,c)=>c.pc-a.pc);
+  const hedges=m.names.map((n,k)=>({n,k,x:m.x[k]})).filter(h=>Math.abs(h.x)>=0.05).map(h=>{
+    const amt=-h.x*b.nav,etf=h.k===0?['SPY']:h.k<6?[STY[h.k-1][1],STY[h.k-1][2]]:[SECT[h.n],'SPY'];
+    const act=amt<0?'Sell':'Buy',inv=amt<0?'buy':'sell';
+    return {n:h.n,x:h.x,txt:etf.length===1?`${act} ${money(Math.abs(amt))} of ${etf[0]}`:`${act} ${money(Math.abs(amt))} of ${etf[0]} and ${inv} the same of ${etf[1]}`}});
+  const big=fac.slice(1).filter(f=>Math.abs(f.v)>=0.15).sort((a,c)=>Math.abs(c.v)-Math.abs(a.v)).slice(0,3);
+  const at=m.at,last=at.d.length-1;
+  return top+`
+   <div class="kv"><div><span>Volatility, yearly</span><b class="ivk">${upct(m.vol)}</b></div><div><span>Beta to S&P 500</span><b class="ivk">${m.x[0].toFixed(2)}</b></div>
+   <div><span>Stock-specific risk</span><b class="ivk">${upct(m.idio,0)}</b></div><div><span>1-day 95% loss</span><b class="ivk">${money(m.var95)}</b></div></div>
+   <p class="small muted" style="margin:0">${m.idio>=0.6?'Most of your risk comes from the names themselves, which is what a stock picker wants.':m.idio>=0.4?'About half your risk is stock picking and half is market and factor exposure.':'Most of your risk is market and factor exposure you could also get with ETFs.'} Model as of ${fmtD(m.asof)}.</p>
+   <div class="card"><h3>Factor tilts</h3><p class="small muted">Portfolio exposure to each factor. Beta is the market line; the others are style and sector spreads.</p>${dvBars(fac,0.5,v=>sg(v))}
+   ${big.length?`<div class="small" style="margin-top:12px">${big.map(f=>`<p style="margin:4px 0"><b>${esc(f.l)} ${sg(f.v)}</b>: you ${f.v>0?'gain':'lose'} when ${esc(FACTOR_TIP[f.l]||('the '+f.l+' sector beats the market'))}.</p>`).join('')}</div>`:''}</div>
+   <div class="card"><h3>Where the risk comes from</h3><div style="margin-top:10px">${hBars([{l:'Market',v:m.grp.Market},{l:'Styles',v:m.grp.Styles},{l:'Sectors',v:m.grp.Sectors},{l:'Stock-specific',v:m.grp.Idio}],v=>upct(v,0))}</div></div>
+   <div class="card"><h3>Risk by position</h3><p class="small muted">Share of total risk, and what closing each one would do to volatility.</p>
+    <div class="ivtbl"><div class="ivth"><span>Name</span><span>Weight</span><span>Risk</span><span>If closed</span></div>
+    ${posC.map(p=>`<button class="ivtr" data-iv="pos" data-s="${esc(p.s)}"><span><b>${esc(p.s)}</b></span><span>${upct(p.w)}</span><span>${upct(p.pc)}</span><span class="${p.wi<0?'up':'dn'}">${pct(p.wi)}</span></button>`).join('')}</div></div>
+   ${at.d.length>5?`<div class="card"><h3>Where returns came from</h3><p class="small muted">Cumulative, % of book, since ${fmtD(at.d[0])}. Uses today's holdings for the whole period.</p>
+    ${lineSvg([{v:at.tot,col:'var(--ink)',w:2.5},{v:at.mkt,col:'#3a7bd5'},{v:at.sty,col:'#a06cd5'},{v:at.sec,col:'#e0a100'},{v:at.idio,col:'var(--ok)',w:2.5}],{zero:1,label:'Return attribution'})}
+    <div class="ivleg small"><span><i style="background:var(--ink)"></i>Total ${pct(at.tot[last])}</span><span><i style="background:#3a7bd5"></i>Market ${pct(at.mkt[last])}</span><span><i style="background:#a06cd5"></i>Styles ${pct(at.sty[last])}</span><span><i style="background:#e0a100"></i>Sectors ${pct(at.sec[last])}</span><span><i style="background:var(--ok)"></i>Stock picking ${pct(at.idio[last])}</span></div></div>`:''}
+   ${hedges.length?`<div class="card"><h3>Hedges</h3><p class="small muted">The trade that would bring each tilt to zero. Information only.</p><div class="list small" style="margin-top:8px">${hedges.map(h=>`<div><b>${esc(h.n)} ${sg(h.x)}</b>: ${esc(h.txt)}</div>`).join('')}</div></div>`:''}
+   ${m.pairs.length?`<div class="card"><h3>Names that move together</h3><p class="small muted">After taking out market, style and sector moves. A high number means a shared theme, so size them as one bet.</p><div class="list small" style="margin-top:8px">${m.pairs.map(p=>`<div class="row"><span class="grow"><b>${esc(p[0])}</b> and <b>${esc(p[1])}</b></span><span>${p[2].toFixed(2)}</span></div>`).join('')}</div></div>`:''}
+   ${m.skipped.length?`<div class="small muted">Not in the model yet (no price history): ${esc(m.skipped.join(', '))}.</div>`:''}
+   <details class="card small"><summary><b>How this is calculated</b></summary>
+   <p>Each name is regressed on the last 252 days of daily returns against Market (SPY), Size (IWM minus SPY), Value (IWD minus IWF), Momentum (MTUM minus SPY), Quality (QUAL minus SPY), Low vol (USMV minus SPY) and its own sector ETF minus SPY. Semiconductors use SMH.</p>
+   <p>Portfolio exposure is the weighted sum of betas. Factor risk uses an exponentially weighted covariance with a 63-day half-life. Stock-specific risk is each name's leftover variance times its weight squared.</p>
+   <p>The return history re-estimates betas every 21 days using only earlier data, and holds today's weights for the whole period. Returns are in each stock's own currency, so USD/CAD moves are not counted. Weights are on total value including cash, in CAD.</p></details>
+  </div></section>`;
+}
+function vPos(){
+  const p=D.pos.find(x=>x.sym===sel);if(!p){sel=null;return vPort()}
+  const b=book(),r=b.rows.find(x=>x.sym===sel)||{},h=C.px[sel],th=thOf(sel);
+  if(!D.demo&&!isCad(sel)){loadNews(sel);loadEarn(sel)}
+  const m=D.keys.td||D.demo?getModel(b):null,pm=m&&m.per&&m.per[sel];
+  let chart='',hi=null,lo=null;
+  if(h&&h.c.length>20){const c=h.c.slice(-252);hi=Math.max(...c);lo=Math.min(...c);
+    chart=`<div class="card"><div class="row"><h3 class="grow">Price, last year</h3><span class="small muted">${pct(c[c.length-1]/c[0]-1)}</span></div>${lineSvg([{v:c,col:'var(--acc)',w:2.5}],{hlines:p.cost?[{v:+p.cost,col:'var(--mute)'}]:[],label:'Price'})}<div class="small muted">Low ${px$(lo)} · High ${px$(hi)}${p.cost?' · dashed line is your cost':''}</div></div>`}
+  const ne=nextEarn(sel),le=lastEarn(sel),su=C.surp[sel]||[];
+  const ec=C.earn[sel];
+  const kw=String(th.kw||'').toLowerCase().split(',').map(s=>s.trim()).filter(s=>s.length>1);
+  const nw=C.news[sel],items=(nw&&nw.items)||[];
+  const evs=D.ev.filter(e=>e.sym===sel).sort((a,c)=>a.d<c.d?-1:1);
+  return `<section class="band"><div class="wrap list">
+   <div class="row"><button class="t" data-iv="go" data-v="inv-port" aria-label="Back to portfolio">← Portfolio</button></div>
+   <div><h1>${esc(sel)}</h1><div class="muted">${esc(p.name||'')}${p.sector?' · '+esc(p.sector):''}</div></div>
+   <div class="row" style="align-items:baseline"><span class="big">${px$(r.px)}</span><span class="small muted">${esc(p.ccy)}</span><span class="${cl(r.dayp)}"><b>${r.dayp==null?'':pct(r.dayp,2)+' today'}</b></span></div>
+   ${demoBadge()}
+   ${!D.demo&&(!r.q||r.q.src==='manual')?`<div class="card list"><div class="small">No price feed for ${esc(sel)} right now. Type the last price and it is used until a feed works.</div><label class="f">Last price, ${esc(p.ccy)}<input data-f="mp" value="${esc(p.mp||'')}" inputmode="decimal"></label></div>`:''}
+   <div class="kv"><div><span>Position</span>${money(r.mv)} CAD</div><div><span>Weight</span>${upct(r.w)}</div><div><span>Open P&L</span><b class="${cl(r.pl)}">${smoney(r.pl)}</b> ${pct(r.plp)}</div><div><span>Today</span><b class="${cl(r.day)}">${smoney(r.day)}</b></div>
+   <div><span>Shares</span>${p.sh}</div><div><span>Average cost</span>${p.cost?px$(+p.cost)+' '+esc(p.ccy):'Not set'}</div>
+   ${pm?`<div><span>Beta</span>${pm.beta.toFixed(2)}</div><div><span>Share of book risk</span>${upct(pm.pc)}</div>`:''}</div>
+   ${chart}
+   <div class="card list"><h3>Earnings</h3>
+    ${isCad(sel)?'<p class="small muted">Earnings dates for Canadian listings are not on the free data plan. Add them below as events.</p>':!D.keys.fh?'<p class="small muted">Add a Finnhub key in Setup to see earnings dates.</p>':ec&&ec.err&&!ec.list.length?`<p class="small muted">Could not load earnings: ${esc(ec.err)}</p>`:!ec?'<p class="small muted">Loading.</p>':''}
+    ${ne?`<div class="tbox"><span>Next</span><b>${fmtD(ne.d)}</b><span>${HOURS[ne.h]||''}</span></div><div class="small">${ne.eps!=null?'EPS estimate '+ne.eps.toFixed(2):''}${ne.rev?' · Revenue estimate '+money(ne.rev/1e6)+'M':''}</div>`:ec&&!isCad(sel)&&ec.list?'<p class="small muted">No upcoming date announced yet.</p>':''}
+    ${le?`<div class="small"><b>Last:</b> ${fmtD(le.d)}${le.epsA!=null?` · EPS ${le.epsA.toFixed(2)} vs ${le.eps!=null?le.eps.toFixed(2):'–'} expected`:''}${le.revA?` · Revenue ${money(le.revA/1e6)}M vs ${le.rev?money(le.rev/1e6)+'M':'–'}`:''}</div>`:''}
+    ${su.length?`<div class="ivtbl small"><div class="ivth"><span>Quarter</span><span>EPS</span><span>Expected</span><span>Surprise</span></div>${su.map(s=>`<div class="ivtr"><span>${esc(s.p)}</span><span>${s.a!=null?s.a.toFixed(2):'–'}</span><span>${s.e!=null?s.e.toFixed(2):'–'}</span><span class="${cl(s.sp)}">${s.sp!=null?sg(s.sp,1)+'%':'–'}</span></div>`).join('')}</div>`:''}
+   </div>
+   <div class="card list"><h3>Your thesis</h3>
+    <label class="f">Thesis<textarea data-f="th:thesis" placeholder="Why you own it, in a few lines">${esc(th.thesis)}</textarea></label>
+    <label class="f">What would prove it right<textarea data-f="th:right" placeholder="Signals, numbers or events you expect">${esc(th.right)}</textarea></label>
+    <label class="f">What would break it<textarea data-f="th:wrong" placeholder="What would make you sell">${esc(th.wrong)}</textarea></label>
+    <label class="f">Words to watch in the news, comma separated<input data-f="th:kw" value="${esc(th.kw)}" placeholder="e.g. guidance, hyperscaler, tariff"></label>
+    <div><div class="small muted" style="font-weight:600;margin-bottom:6px">Thesis log</div>
+     <div class="row"><input id="ivnote" class="grow" placeholder="What changed, e.g. after earnings" style="flex:1"><button class="g" data-iv="addnote">Add</button></div>
+     <div class="list small" style="margin-top:8px">${(th.log||[]).slice().reverse().map((n,i)=>`<div class="ivnote"><span class="muted">${fmtD(ymd(new Date(n.t)))}</span> ${esc(n.text)} <button class="t" data-iv="rmnote" data-i="${(th.log.length-1-i)}" aria-label="Delete note">×</button></div>`).join('')}</div></div>
+   </div>
+   <div class="card list"><h3>Events</h3><p class="small muted">Conferences, investor days, product launches. These go into the calendar file on the Events tab.</p>
+    <div class="ivev"><input type="date" id="ivevd"><input id="ivevt" placeholder="What, e.g. investor day"><button class="g" data-iv="addev">Add</button></div>
+    ${evs.length?`<div class="list small">${evs.map(e=>`<div class="row"><span class="grow"><b>${fmtD(e.d)}</b> ${esc(e.title)}</span><button class="t" data-iv="rmev" data-id="${esc(e.id)}" aria-label="Delete event">×</button></div>`).join('')}</div>`:''}
+   </div>
+   <div class="card"><div class="row"><h3 class="grow">News</h3>${D.keys.fh&&!isCad(sel)?`<button class="t" data-iv="news">Refresh</button>`:''}</div>
+    ${isCad(sel)?'<p class="small muted">News for Canadian listings is not on the free data plan.</p>':!D.keys.fh?'<p class="small muted">Add a Finnhub key in Setup to see news for this name.</p>':!nw?'<p class="small muted">Loading.</p>':nw.err&&!items.length?`<p class="small muted">Could not load news: ${esc(nw.err)}</p>`:!items.length?'<p class="small muted">No news in the last three weeks.</p>':''}
+    <div class="ivnews">${items.map(n=>{const hit=kw.find(k=>(n.h+' '+n.x).toLowerCase().includes(k));const u=safeUrl(n.u);
+      return `<div class="ivn">${hit?`<span class="ivtag">mentions “${esc(hit)}”</span>`:''}${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><b>${esc(n.h)}</b></a>`:`<b>${esc(n.h)}</b>`}<div class="small muted">${esc(n.s)} · ${ago(n.t)}</div></div>`}).join('')}</div>
+   </div>
+   <div class="row"><button class="g" data-iv="go" data-v="inv-setup">Edit position in Setup</button></div>
+  </div></section>`;
+}
+function upcoming(){
+  const t=today(),out=[];
+  for(const s of syms()){const l=C.earn[s]&&C.earn[s].list||[];l.filter(e=>e.d>=t&&dDiff(t,e.d)<=180).forEach(e=>out.push({d:e.d,s,title:s+' earnings'+(HOURS[e.h]?' ('+HOURS[e.h]+')':''),kind:'e',e}))}
+  D.ev.filter(e=>e.d>=t).forEach(e=>out.push({d:e.d,s:e.sym||'',title:(e.sym?e.sym+': ':'')+e.title,kind:'m',id:e.id}));
+  return out.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+}
+function vEvents(){
+  if(!D.pos.length)return vEmpty();
+  if(!D.demo&&D.keys.fh)setTimeout(()=>loadEarnAll(false),20);
+  const u=upcoming(),t=today();
+  return `<section class="band"><div class="wrap list">${demoBadge()}
+   <div><h2>Earnings and events</h2><p class="small muted">Next six months for the names you hold, plus events you add on a position's page.</p></div>
+   ${!D.keys.fh&&!D.demo?'<div class="warnb small">Earnings dates need a free Finnhub key, added in Setup.</div>':''}
+   <div class="row"><button class="p" data-iv="ics" ${u.length?'':'disabled'}>Add to my calendar</button>${D.keys.fh?'<button class="g" data-iv="earnall">Refresh dates</button>':''}</div>
+   <p class="small muted" style="margin:0">This makes a calendar file with every date below. Your phone asks before adding anything, and you can run it again after new dates are announced.</p>
+   <div class="card"><div class="ivlist">${u.length?u.map(x=>`<button class="ivrow" data-iv="${x.s?'pos':'noop'}" data-s="${esc(x.s)}"><div class="ivl"><b>${esc(fmtD(x.d))}</b><span>${esc(x.title)}</span></div><div class="ivr"><span class="small muted">${dDiff(t,x.d)===0?'Today':'in '+dDiff(t,x.d)+' d'}</span></div></button>`).join(''):'<p class="small muted">No dates yet.</p>'}</div></div>
+   <div class="card list"><h3>Add an event</h3><div class="ivev"><input type="date" id="ivevd"><input id="ivevt" placeholder="e.g. CES, Nvidia GTC, Fed meeting"><button class="g" data-iv="addev" data-gen="1">Add</button></div></div>
+  </div></section>`;
+}
+const SECOPTS=s=>`<option value="">No sector</option>`+SECN.map(n=>`<option${n===s?' selected':''}>${esc(n)}</option>`).join('');
+function vSetup(){
+  const k=D.keys,ts=w=>test[w]?test[w].run?'<span class="small muted">Testing…</span>':`<span class="small ${test[w].ok?'up':'dn'}">${esc(test[w].msg)}</span>`:'';
+  return `<section class="band"><div class="wrap list">
+   <div><h2>Setup</h2><p class="small muted">Everything here stays on this phone. Positions, cash, theses and events are in Settings › Export backup. Data keys are not, so keep a copy of them.</p></div>
+   ${D.demo?`<div class="warnb small row"><span class="grow">Demo book is showing.</span><button class="g" data-iv="undemo">Clear demo</button></div>`:''}
+   <div class="card list"><h3>Positions</h3>
+    <p class="small muted">Use Yahoo-style symbols: US as is (NVDA), Toronto with .TO (SHOP.TO). Use negative shares for a short.</p>
+    <div class="list">${D.pos.map(p=>`<div class="ivpe" data-id="${esc(p.id)}">
+      <label class="f">Symbol<input data-f="p:sym" value="${esc(p.sym)}" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+      <label class="f">Shares<input data-f="p:sh" value="${esc(p.sh)}" inputmode="decimal"></label>
+      <label class="f">Avg cost<input data-f="p:cost" value="${esc(p.cost??'')}" inputmode="decimal"></label>
+      <label class="f">Currency<select data-f="p:ccy"><option${p.ccy==='USD'?' selected':''}>USD</option><option${p.ccy==='CAD'?' selected':''}>CAD</option></select></label>
+      <label class="f ivsec">Sector<select data-f="p:sector">${SECOPTS(p.sector)}</select></label>
+      <button class="x" data-iv="rmpos" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.sym)}">×</button></div>`).join('')}</div>
+    <div class="row"><button class="g" data-iv="addpos">Add position</button><button class="g" data-iv="import">Import CSV</button></div>
+    <input type="file" id="ivimp" accept=".csv,text/csv,text/plain" hidden>
+    <details><summary class="small" style="min-height:44px;display:flex;align-items:center">Or paste CSV text</summary>
+     <textarea id="ivpaste" placeholder="Symbol,Quantity,Average Cost,Currency"></textarea><button class="g" data-iv="paste" style="margin-top:8px">Import pasted text</button></details>
+    <p class="small muted">Import reads a Questrade positions export, or any CSV with a symbol and quantity column. Average cost, currency and sector are used when present. The same name in several accounts is added together. Options are skipped.</p>
+   </div>
+   <div class="card list"><h3>Cash</h3><div class="two"><label class="f">CAD<input data-f="cash:CAD" value="${esc(D.cash.CAD||'')}" inputmode="decimal"></label><label class="f">USD<input data-f="cash:USD" value="${esc(D.cash.USD||'')}" inputmode="decimal"></label></div></div>
+   <div class="card list"><h3>Data keys</h3>
+    <p class="small muted">Both are free. Sign up on each site, copy the key, paste it here.</p>
+    <label class="f">Twelve Data key (price history and USD/CAD)<input data-f="key:td" value="${esc(k.td)}" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <div class="row"><button class="g" data-iv="test" data-w="td" ${k.td?'':'disabled'}>Test</button>${ts('td')}</div>
+    <label class="f">Finnhub key (live prices, news, earnings dates)<input data-f="key:fh" value="${esc(k.fh)}" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <div class="row"><button class="g" data-iv="test" data-w="fh" ${k.fh?'':'disabled'}>Test</button>${ts('fh')}</div>
+    <p class="small muted">Sign-up pages: twelvedata.com and finnhub.io. Free limits: Twelve Data 8 requests a minute and 800 a day, Finnhub 60 a minute. Toronto listings may not be on Twelve Data's free plan.</p>
+   </div>
+   <div class="card list"><h3>USD/CAD</h3><p class="small muted">Taken from Twelve Data${C.fx?' ('+C.fx.r.toFixed(4)+', '+ago(C.fx.t)+')':''}. Type a rate here to use your own instead.</p>
+    <label class="f">Rate override<input data-f="fx" value="${esc(D.fx.manual||'')}" inputmode="decimal" placeholder="Leave empty to use the live rate"></label></div>
+   <div class="card list"><h3>Start over</h3><div class="row">${D.demo?'':'<button class="g" data-iv="demo">Load demo book</button>'}<button class="d" data-iv="wipe">Remove all investing data</button></div></div>
+  </div></section>`;
+}
+
+/* ---------- CSV import ---------- */
+function parseCSV(text){
+  const rows=[];let row=[],f='',q=false;const s=String(text).replace(/^﻿/,'');
+  for(let i=0;i<s.length;i++){const ch=s[i];
+    if(q){if(ch==='"'){if(s[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
+    else if(ch==='"')q=true;else if(ch===','||ch==='\t'||ch===';'){row.push(f);f=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&s[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=ch}
+  if(f!==''||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>r.some(c=>c.trim()!==''));
+}
+function importRows(rows){
+  let hi=rows.findIndex(r=>r.some(c=>/^(symbol|ticker|sym)$/i.test(c.trim())));if(hi<0)throw new Error('No Symbol or Ticker column found.');
+  const hd=rows[hi].map(c=>c.trim().toLowerCase());
+  const col=re=>hd.findIndex(h=>re.test(h));
+  const cs=col(/^(symbol|ticker|sym)$/),cq=col(/^(quantity|qty|shares|open ?quantity|openquantity|position|units)$/),
+    cc=col(/(average|avg).*(cost|price)|averageentryprice|^cost ?per ?share|^book ?price$/),ct=col(/^(book ?cost|total ?cost|totalcost|book ?value)$/),
+    ccy=col(/currency|ccy/),csec=col(/sector/),cn=col(/^(description|name|security name)$/);
+  if(cq<0)throw new Error('No Quantity or Shares column found.');
+  const agg=new Map(),cash={CAD:0,USD:0};let skipped=[];
+  for(const r of rows.slice(hi+1)){
+    let s=String(r[cs]||'').trim().toUpperCase();const sh=num(r[cq]);if(!s)continue;
+    if(s==='CASH'){const c=ccy>=0&&/usd/i.test(r[ccy])?'USD':'CAD';cash[c]+=sh||0;continue}
+    if(sh==null||sh===0)continue;
+    if(/\d{1,2}[A-Z]{3}\d{2}[CP]\d/i.test(s)||/\s/.test(s)||s.length>12){skipped.push(s);continue}
+    const cur=ccy>=0&&/usd|cad/i.test(r[ccy]||'')?(/usd/i.test(r[ccy])?'USD':'CAD'):(isCad(s)?'CAD':'USD');
+    let cost=cc>=0?num(r[cc]):null;if(cost==null&&ct>=0){const tc=num(r[ct]);if(tc!=null)cost=Math.abs(tc/sh)}
+    const sec=csec>=0?SECN.find(n=>n.toLowerCase()===String(r[csec]||'').trim().toLowerCase())||'':'';
+    const a=agg.get(s);
+    if(a){const tot=a.sh+sh;a.cost=a.cost!=null&&cost!=null&&tot?(a.cost*a.sh+cost*sh)/tot:a.cost??cost;a.sh=tot;if(!a.sector)a.sector=sec}
+    else agg.set(s,{id:nid(),sym:s,sh,cost:cost!=null?Math.round(cost*10000)/10000:null,ccy:cur,sector:sec,name:cn>=0?String(r[cn]||'').trim().slice(0,60):''});
+  }
+  const pos=[...agg.values()].filter(p=>p.sh);
+  if(!pos.length)throw new Error('No positions found in that file.');
+  return {pos,cash,skipped};
+}
+function doImport(text){
+  try{const r=importRows(parseCSV(text));
+    const keep={};D.pos.forEach(p=>keep[p.sym]=p);
+    if(D.pos.length&&!D.demo&&!confirm('Replace your '+D.pos.length+' positions with '+r.pos.length+' from the file? Theses and notes are kept.'))return;
+    if(D.demo)leaveDemo();
+    r.pos.forEach(p=>{const o=keep[p.sym];if(o){if(!p.sector)p.sector=o.sector;if(!p.name)p.name=o.name;if(p.cost==null)p.cost=o.cost}});
+    D.pos=r.pos;if(r.cash.CAD||r.cash.USD)D.cash=r.cash;save();modelKey='';lastAuto=0;
+    H.toast('Imported '+r.pos.length+' positions'+(r.skipped.length?', skipped '+r.skipped.length+' options or unknown rows':'')+'.');H.render()}
+  catch(e){H.toast(e.message||'Could not read that file.')}
+}
+
+/* ---------- calendar file ---------- */
+function icsFile(){
+  const u=upcoming(),st=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const ex=s=>String(s).replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Life app//Investing//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Investing'];
+  u.forEach(x=>{const d=x.d.replace(/-/g,''),n=addDays(x.d,1).replace(/-/g,'');
+    let desc=x.kind==='e'&&x.e?[x.e.eps!=null?'EPS estimate '+x.e.eps.toFixed(2):'',x.e.rev?'Revenue estimate '+money(x.e.rev/1e6)+'M':''].filter(Boolean).join('. '):'';
+    L.push('BEGIN:VEVENT','UID:'+(x.kind==='e'?'earn-'+x.s+'-'+d:'ev-'+x.id)+'@life-app','DTSTAMP:'+st,'DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+n,'SUMMARY:'+ex(x.title),...(desc?['DESCRIPTION:'+ex(desc)]:[]),'TRANSP:TRANSPARENT','END:VEVENT')});
+  L.push('END:VCALENDAR');return L.join('\r\n');
+}
+function shareFile(text,name,type){
+  const blob=new Blob([text],{type});const file=typeof File==='function'?new File([blob],name,{type}):null;
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).catch(()=>{});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+
+/* ---------- events ---------- */
+function addEvent(sym){const d=document.getElementById('ivevd'),t=document.getElementById('ivevt');
+  if(!d||!d.value||!t||!t.value.trim()){H.toast('Pick a date and type what it is.');return}
+  D.ev.push({id:nid(),sym:sym||'',d:d.value,title:t.value.trim().slice(0,120)});save();H.render()}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-iv]');if(!b)return;const k=b.dataset.iv;
+  if(b.tagName==='A')e.preventDefault();
+  if(k==='go')H.go(b.dataset.v);
+  else if(k==='pos'){sel=b.dataset.s;H.go('inv-pos')}
+  else if(k==='refresh'){lastAuto=Date.now();refresh(false)}
+  else if(k==='demo'){if(D.pos.length&&!D.demo&&!confirm('Replace your positions with the demo book?'))return;demo();H.go('inv-port')}
+  else if(k==='undemo'){leaveDemo();H.render()}
+  else if(k==='addpos'){if(D.demo)leaveDemo();D.pos.push({id:nid(),sym:'',sh:'',cost:null,ccy:'USD',sector:'',name:''});save();H.render();setTimeout(()=>{const a=document.querySelectorAll('.ivpe input[data-f="p:sym"]');a[a.length-1]&&a[a.length-1].focus()},30)}
+  else if(k==='rmpos'){const i=D.pos.findIndex(p=>p.id===b.dataset.id);if(i<0)return;const old=D.pos.splice(i,1)[0];save();modelKey='';H.render();H.toast((old.sym||'Position')+' removed.')}
+  else if(k==='import'){const f=document.getElementById('ivimp');f.value='';f.onchange=async()=>{if(f.files[0])doImport(await f.files[0].text())};f.click()}
+  else if(k==='paste'){const t=document.getElementById('ivpaste');if(t&&t.value.trim())doImport(t.value)}
+  else if(k==='test')testKey(b.dataset.w);
+  else if(k==='wipe'){if(!confirm('Remove all positions, theses, events, keys and saved prices from this phone?'))return;D=DEF();C=CDEF();save();saveCache();modelKey='';H.render();H.toast('Investing data removed.')}
+  else if(k==='addnote'){const t=document.getElementById('ivnote');if(!t||!t.value.trim())return;const th=thOf(sel);(th.log=th.log||[]).push({t:Date.now(),text:t.value.trim().slice(0,500)});save();H.render()}
+  else if(k==='rmnote'){const th=thOf(sel);th.log.splice(+b.dataset.i,1);save();H.render()}
+  else if(k==='addev')addEvent(b.dataset.gen?'':sel);
+  else if(k==='rmev'){D.ev=D.ev.filter(x=>x.id!==b.dataset.id);save();H.render()}
+  else if(k==='news')loadNews(sel,true);
+  else if(k==='earnall')loadEarnAll(true);
+  else if(k==='ics'){shareFile(icsFile(),'investing-events.ics','text/calendar')}
+});
+function onField(t){
+  const f=t.dataset.f;if(!f)return;const v=t.value;
+  if(f.startsWith('p:')){const p=D.pos.find(x=>x.id===t.closest('.ivpe').dataset.id);if(!p)return;const k=f.slice(2);
+    if(k==='sym'){p.sym=v.trim().toUpperCase();if(isCad(p.sym))p.ccy='CAD'}else if(k==='sh')p.sh=num(v)??'';else if(k==='cost')p.cost=num(v);else p[k]=v;modelKey=''}
+  else if(f.startsWith('cash:'))D.cash[f.slice(5)]=num(v)||0;
+  else if(f.startsWith('key:')){D.keys[f.slice(4)]=v.trim();delete test[f.slice(4)];lastAuto=0;P.note=''}
+  else if(f==='fx')D.fx.manual=num(v);
+  else if(f==='mp'&&sel){const p=D.pos.find(x=>x.sym===sel);if(p){p.mp=num(v);modelKey=''}}
+  else if(f.startsWith('th:')&&sel)thOf(sel)[f.slice(3)]=v;
+  saveSoon();
+}
+document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.f)onField(e.target)});
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.f)return;onField(t);
+  if(t.dataset.f==='p:sym'){const p=D.pos.find(x=>x.id===t.closest('.ivpe').dataset.id);if(p){const s=t.closest('.ivpe').querySelector('[data-f="p:ccy"]');if(s)s.value=p.ccy}}});
+document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const id=e.target.id;if(id==='ivnote'){e.preventDefault();document.querySelector('[data-iv=addnote]')?.click()}if(id==='ivevt'){e.preventDefault();document.querySelector('[data-iv=addev]')?.click()}});
+
+/* ---------- hooks for the main app ---------- */
+window.Invest={
+  views:VIEWS,
+  attach(h){H=Object.assign(H,h||{})},
+  sub(v){const c=v==='inv-pos'?'inv-port':v;return [['inv-port','Portfolio'],['inv-risk','Risk'],['inv-events','Events'],['inv-setup','Setup']].map(([k,l])=>[k,l,k===c])},
+  html(v){try{if(v!=='inv-setup')autoRefresh();return v==='inv-risk'?vRisk():v==='inv-events'?vEvents():v==='inv-setup'?vSetup():v==='inv-pos'&&sel?vPos():vPort()}
+    catch(e){return `<section class="band"><div class="wrap"><p>Something went wrong showing this page: ${esc(e&&e.message||e)}</p></div></section>`}},
+  exportData(){return {v:1,pos:D.demo?[]:D.pos,cash:D.demo?{CAD:0,USD:0}:D.cash,th:D.th,ev:D.ev,fx:{manual:D.fx.manual||null}}},
+  importData(o){if(!o||typeof o!=='object')return;const keys=D.keys;D=Object.assign(DEF(),{pos:Array.isArray(o.pos)?o.pos:[],cash:Object.assign({CAD:0,USD:0},o.cash||{}),th:o.th||{},ev:Array.isArray(o.ev)?o.ev:[],fx:Object.assign({manual:null},o.fx||{}),keys});save();modelKey='';lastAuto=0},
+  _test:{fast(){GAP={td:0,fh:0,wait:10}},refresh,importRows,parseCSV,runModel,book,ols,icsFile,get D(){return D},get C(){return C},demo,setSel(s){sel=s}}
+};
+})();
