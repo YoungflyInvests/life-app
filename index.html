@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Life</title>
 <meta name="description" content="A personal gym and life tracker.">
 <meta name="theme-color" content="#ff4a1c">
@@ -148,6 +148,43 @@ label.f{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
 .wb{background:#fff;color:#121314}.wg{background:transparent;border:1px solid rgba(255,255,255,.6);color:#fff}
 .rx{grid-template-columns:minmax(0,1fr) 52px 64px 58px 36px!important}
 @media(max-width:520px){.wkplan{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+button,a,input,select,label,summary{touch-action:manipulation}
+nav.tabs,header.top,.sub,.wbar{-webkit-user-select:none;user-select:none}
+body{overscroll-behavior-y:none}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.cp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,150px);gap:10px;align-items:end}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;line-height:24px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;-webkit-overflow-scrolling:touch}
+dialog .in{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+.sub{gap:6px;padding:12px max(4vw,12px) 2px;scroll-padding-inline:12px}
+.sub button{padding:6px 13px;font-size:14px;min-height:38px}
+@media(max-width:430px){
+ .band{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px}
+ header.top{padding-left:16px;padding-right:8px}
+ .sub{padding-left:16px;padding-right:16px}
+ .sub button{flex:1 1 auto;padding:6px 9px}
+ h1{font-size:34px}
+ .week{gap:4px}.day{padding:8px 2px;font-size:12px}.day b{font-size:22px}
+ .stats{gap:8px}.stat span{font-size:12px;line-height:1.3;display:block}
+ .set{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 46px 32px;gap:6px}
+ .chk{width:46px}.x{width:32px}
+ .rx{grid-template-columns:minmax(0,1fr) 44px 58px 52px 32px!important;gap:4px}
+ .rx input{padding:8px 4px;text-align:center}
+ .card{padding:14px}
+ .kv{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .big{font-size:34px}
+ .today b{font-size:22px}
+ .pn{font-size:20px}
+ .bar{grid-template-columns:52px minmax(0,1fr) 64px}
+ dialog .in{padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+ dialog{width:calc(100vw - 16px)}
+ .wbar{padding-left:16px;padding-right:12px;gap:8px}
+ .rest b{min-width:56px}
+}
+@media(max-width:360px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.stat b{font-size:26px}.sub button{padding:6px 7px;font-size:13px}}
 </style>
 </head>
 <body>
@@ -354,7 +391,7 @@ function vHome(){
   const g=S.goal,ck=curKg();
   const cp=g&&(g.cps||[]).map(c=>({...c,t:pday(c.date)})).filter(c=>c.t>Date.now()).sort((a,b)=>a.t-b.t)[0];
   const greet=(h=>h<12?'Good morning':h<18?'Good afternoon':'Good evening')(new Date().getHours());
-  const head=S.active?`${esc(S.active.name)} in progress`:done?'Done for today':nx?'Next up: '+esc(nx.name):greet+(S.settings.name?', '+esc(S.settings.name):'');
+  const head=S.active?`${esc(S.active.name)} in progress`:done?'Done for today':nx?'Next up: '+esc(nx.name):greet+', Josh';
   return `<section class="band hero"><div class="wrap"><p style="margin:0 0 6px">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>${head}</h1>
   ${nx&&!S.active?(done?`<p>Next time: ${esc(nx.name)}</p>`:`<p>${esc(nx.focus||'')} · ${(nx.ex||[]).length} exercises</p>`):''}
   <div class="row" style="margin-top:16px">${S.active?'<button class="wb" data-go="gym-log">Resume workout</button>':nx?(done?`<button class="wb" data-go="gym-plan">See the plan</button>`:`<button class="wb" data-a="start" data-id="${esc(nx.id)}">Start ${esc(nx.name)}</button><button class="wg" data-go="gym-log">See today's plan</button>`):'<button class="wb" data-go="gym-log">Start a workout</button>'}</div>
@@ -609,9 +646,9 @@ function goalEditor(){
   const cps=[...(g.cps||[]),{name:'',date:''},{name:'',date:''}].slice(0,3);
   const sc=g.scan||{};
   dlgIn.innerHTML=`<h2>Goal and dates</h2>
-  <div class="grid2"><label class="f">Starting weight (${U()})<input id="gs" inputmode="decimal" value="${g.startKg?fmtW(g.startKg):''}"></label><label class="f">Start date<input id="gsd" type="date" value="${dayKey(g.startT)}"></label><label class="f">Goal weight (${U()})<input id="gt" inputmode="decimal" value="${g.targetKg?fmtW(g.targetKg):''}"></label></div>
-  ${cps.map((c,i)=>`<div class="grid2"><label class="f">Checkpoint ${i+1}<input id="cn${i}" value="${esc(c.name)}" placeholder="e.g. Trip"></label><label class="f">Date<input id="cd${i}" type="date" value="${esc(c.date)}"></label></div>`).join('')}
-  <details><summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Body scan numbers, optional (lb)</summary><div class="grid2"><label class="f">Scan date<input id="sd" type="date" value="${esc(sc.date||'')}"></label><label class="f">Total weight<input id="st" inputmode="decimal" value="${esc(sc.totalLb??'')}"></label><label class="f">Fat mass<input id="sf" inputmode="decimal" value="${esc(sc.fatLb??'')}"></label><label class="f">Fat-free mass (lean + bone)<input id="sm" inputmode="decimal" value="${esc(sc.ffmLb??'')}"></label><label class="f">Leg fat<input id="sl" inputmode="decimal" value="${esc(sc.legFatLb??'')}"></label></div></details>
+  <div class="two"><label class="f">Starting weight (${U()})<input id="gs" inputmode="decimal" value="${g.startKg?fmtW(g.startKg):''}"></label><label class="f">Goal weight (${U()})<input id="gt" inputmode="decimal" value="${g.targetKg?fmtW(g.targetKg):''}"></label></div><label class="f">Start date<input id="gsd" type="date" value="${dayKey(g.startT)}"></label>
+  ${cps.map((c,i)=>`<div class="cp"><label class="f">Checkpoint ${i+1}<input id="cn${i}" value="${esc(c.name)}" placeholder="e.g. Trip"></label><label class="f">Date<input id="cd${i}" type="date" value="${esc(c.date)}"></label></div>`).join('')}
+  <details><summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Body scan numbers, optional (lb)</summary><div class="two"><label class="f">Scan date<input id="sd" type="date" value="${esc(sc.date||'')}"></label><label class="f">Total weight<input id="st" inputmode="decimal" value="${esc(sc.totalLb??'')}"></label><label class="f">Fat mass<input id="sf" inputmode="decimal" value="${esc(sc.fatLb??'')}"></label><label class="f">Fat-free mass (lean + bone)<input id="sm" inputmode="decimal" value="${esc(sc.ffmLb??'')}"></label><label class="f">Leg fat<input id="sl" inputmode="decimal" value="${esc(sc.legFatLb??'')}"></label></div></details>
   <div class="row"><button class="p grow" data-ga="save">Save</button><button class="t" data-ga="close">Cancel</button></div>`;
   openDlg();
   dlgIn.onclick=e=>{const b=e.target.closest('[data-ga]');if(!b)return;if(b.dataset.ga==='close'){closeDlg();return}
@@ -629,11 +666,10 @@ function settings(){
   <label class="f">Plan sessions per week<input id="pw" inputmode="numeric" value="${esc(perWeek())}"></label>
   <label class="f">Rest timer for exercises without their own rest (seconds)<input id="rst" inputmode="numeric" value="${esc(S.settings.rest??90)}"></label>
   <div class="small muted">Your log is saved on this phone only. Export a backup now and then, and import it if you switch phones.</div>
-  <label class="f">Your first name (optional)<input id="nm" value="${esc(S.settings.name||'')}" autocomplete="given-name"></label>
   <div class="row"><button class="g" data-sa="export">Export backup</button><button class="g" data-sa="import">Import backup</button><span class="small muted" id="cpm"></span></div><input type="file" id="impf" accept="application/json,.json" hidden></div>
   <button class="p" data-sa="close">Done</button>`};
   paint();openDlg();
-  dlgIn.oninput=e=>{if(e.target.id==='nm'){setDoc('settings',Object.assign({},S.settings,{name:e.target.value.trim().slice(0,30)}));return}const v=parseInt(e.target.value);if(e.target.id==='rst'&&v>=0&&v<=900)setDoc('settings',Object.assign({},S.settings,{rest:v}));if(e.target.id==='pw'&&v>=1&&v<=7)setDoc('settings',Object.assign({},S.settings,{perWeek:v}))};
+  dlgIn.oninput=e=>{const v=parseInt(e.target.value);if(e.target.id==='rst'&&v>=0&&v<=900)setDoc('settings',Object.assign({},S.settings,{rest:v}));if(e.target.id==='pw'&&v>=1&&v<=7)setDoc('settings',Object.assign({},S.settings,{perWeek:v}))};
   dlgIn.onclick=async e=>{const b=e.target.closest('[data-sa]');if(!b)return;const k=b.dataset.sa;
     if(k==='lb'||k==='kg'){setDoc('settings',Object.assign({},S.settings,{unit:k}));paint();render()}
     if(k==='close'){closeDlg();render()}
@@ -650,16 +686,7 @@ async function importData(f){if(!f)return;try{const d=JSON.parse(await f.text())
   const n=Object.keys(d.workouts||{}).length;if(!confirm('Replace what is on this phone with the backup ('+n+' workouts)?'))return;
   for(const k of ['workouts','routines','body','exercises'])S[k]=d[k]||{};S.goal=d.goal||null;S.settings=Object.assign({unit:'lb',rest:90},d.settings||{});S.active=null;S.outbox={};saveLocal();closeDlg();render();toast('Backup imported.')}
   catch(e){toast('That file is not a Life backup.')}}
-function welcome(){
-  dlgIn.innerHTML=`<h2>Welcome to Life</h2><p class="muted" style="margin:0">Your gym log, plan and goals, saved on this phone. Nothing is sent anywhere.</p>
-  <label class="f">Your first name (optional)<input id="wn" autocomplete="given-name"></label>
-  <label class="f"><span><input type="checkbox" id="wp" checked style="width:auto;min-height:0;margin-right:8px">Load the 4-day push and pull lean-out plan</span></label>
-  <div class="row"><button class="p grow" data-wa="go">Get started</button></div><button class="t" data-wa="imp">I have a backup to import</button><input type="file" id="wimpf" accept="application/json,.json" hidden>`;
-  openDlg();
-  dlgIn.onclick=e=>{const b=e.target.closest('[data-wa]');if(!b)return;
-    if(b.dataset.wa==='imp'){const f=$('#wimpf');f.onchange=()=>importData(f.files[0]);f.click();return}
-    const nm=$('#wn').value.trim().slice(0,30),pl=$('#wp').checked;S.settings=Object.assign({},S.settings,{name:nm,welcomed:1});saveLocal();closeDlg();
-    if(pl)installPlan();else render();setTimeout(()=>{if(!S.goal){go('gym-goals');goalEditor()}},50)}}
+function firstRun(){S.settings=Object.assign({},S.settings,{welcomed:1});saveLocal();installPlan();setTimeout(()=>{if(!S.goal){go('gym-goals');goalEditor()}},50)}
 
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]');if(g&&!dlg.contains(g)){if(g.dataset.go==='gym-history')ui.hist=null;go(g.dataset.go);return}
@@ -703,7 +730,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='exsel'){ui.exSel=e.target.value;render()}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='bw')document.querySelector('[data-a=addbw]')?.click()});
 
-function start(){loadLocal();if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}let h=location.hash.slice(1);if(h==='gym-routines')h='gym-plan';view=VIEWS.includes(h)?h:(S.active?'gym-log':'home');render();connect();if(!S.settings.welcomed&&!Object.keys(S.workouts).length)setTimeout(welcome,100)}
+function start(){loadLocal();if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}let h=location.hash.slice(1);if(h==='gym-routines')h='gym-plan';view=VIEWS.includes(h)?h:(S.active?'gym-log':'home');render();connect();if(!S.settings.welcomed&&!Object.keys(S.workouts).length)setTimeout(firstRun,100)}
 start();
 }
 
