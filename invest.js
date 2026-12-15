@@ -8,7 +8,7 @@ const LSK='lifeapp.invest.v1', LSC='lifeapp.invest.cache.v1';
 const STY=[['Size','IWM','SPY'],['Value','IWD','IWF'],['Momentum','MTUM','SPY'],['Quality','QUAL','SPY'],['Low vol','USMV','SPY']];
 const SECT={'Technology':'XLK','Semiconductors':'SMH','Communication Services':'XLC','Consumer Discretionary':'XLY','Consumer Staples':'XLP','Industrials':'XLI','Financials':'XLF','Health Care':'XLV','Energy':'XLE','Materials':'XLB','Utilities':'XLU','Real Estate':'XLRE'};
 const SECN=Object.keys(SECT);
-const FACTOR_TIP={Market:'how much you move with the S&P 500',Size:'small caps beating large caps',Value:'cheap stocks beating growth stocks',Momentum:'recent winners keeping on winning','Quality':'profitable, steady companies leading','Low vol':'defensive, low-volatility stocks leading'};
+const FACTOR_TIP={Market:'how much you move with the S&P 500',Size:'small caps beat large caps',Value:'cheap stocks beat growth stocks',Momentum:'recent winners keep winning','Quality':'profitable, steady companies lead','Low vol':'defensive, low-volatility stocks lead'};
 const LOOK=252, HL=63, REB=21, KEEP=540, FXF=1.38;
 const VIEWS=['inv-port','inv-risk','inv-events','inv-setup','inv-pos','inv-fx'];
 const FXS='USD/CAD';
