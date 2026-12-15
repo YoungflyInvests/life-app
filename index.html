@@ -125,9 +125,9 @@ label.f{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .scroll{overflow-x:auto}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-.today{display:flex;align-items:baseline;gap:10px;margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--ink);color:var(--bg)}
-.today span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;opacity:.7}
-.today b{font-family:"Barlow Condensed",sans-serif;font-size:24px;line-height:1.1}
+.tbox{display:flex;align-items:baseline;gap:10px;margin-top:8px;padding:8px 12px;border-radius:10px;background:var(--ink);color:var(--bg)}
+.tbox span{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;opacity:.7}
+.tbox b{font-family:"Barlow Condensed",sans-serif;font-size:24px;line-height:1.1}
 .nx{font-size:13px;font-weight:700;color:var(--acc2);margin-top:2px}
 .tg{font-size:13px;font-weight:600;color:var(--acc2);margin-top:2px}
 .hint{font-size:13px;margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--soft)}
@@ -176,7 +176,7 @@ dialog .in{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
  .card{padding:14px}
  .kv{grid-template-columns:repeat(2,minmax(0,1fr))}
  .big{font-size:34px}
- .today b{font-size:22px}
+ .tbox b{font-size:22px}
  .pn{font-size:20px}
  .bar{grid-template-columns:52px minmax(0,1fr) 64px}
  dialog .in{padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
@@ -391,8 +391,8 @@ function vHome(){
   const g=S.goal,ck=curKg();
   const cp=g&&(g.cps||[]).map(c=>({...c,t:pday(c.date)})).filter(c=>c.t>Date.now()).sort((a,b)=>a.t-b.t)[0];
   const greet=(h=>h<12?'Good morning':h<18?'Good afternoon':'Good evening')(new Date().getHours());
-  const head=S.active?`${esc(S.active.name)} in progress`:done?'Done for today':nx?'Next up: '+esc(nx.name):greet+', Josh';
-  return `<section class="band hero"><div class="wrap"><p style="margin:0 0 6px">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p><h1>${head}</h1>
+  const head=S.active?`${esc(S.active.name)} in progress`:done?'Done for today':nx?'Next up: '+esc(nx.name):'Ready when you are';
+  return `<section class="band hero"><div class="wrap"><p style="margin:0 0 6px">${greet}, Josh · ${new Date().toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</p><h1>${head}</h1>
   ${nx&&!S.active?(done?`<p>Next time: ${esc(nx.name)}</p>`:`<p>${esc(nx.focus||'')} · ${(nx.ex||[]).length} exercises</p>`):''}
   <div class="row" style="margin-top:16px">${S.active?'<button class="wb" data-go="gym-log">Resume workout</button>':nx?(done?`<button class="wb" data-go="gym-plan">See the plan</button>`:`<button class="wb" data-a="start" data-id="${esc(nx.id)}">Start ${esc(nx.name)}</button><button class="wg" data-go="gym-log">See today's plan</button>`):'<button class="wb" data-go="gym-log">Start a workout</button>'}</div>
   <div class="week">${tiles}</div>
@@ -440,7 +440,7 @@ function exBlock(e,i){
   const tgt=e.target?(c?'Target '+rng(e.target)+' min':'Target '+rng(e.target)):'';
   const sg=suggest(e.n,e.reps,S.active.id);const h=c?'':sg?sg.msg:(l?'':'First time: pick a weight you could do for 2 more reps than the target. The app takes it from there.');
   return `<div class="ex" data-i="${i}"><div class="hd"><h3>${esc(e.n)}</h3><button class="t" data-a="exup" data-i="${i}" aria-label="Move up">↑</button><button class="t" data-a="exrm" data-i="${i}">Remove</button></div>
-  <div class="tg">${esc([tgt,e.rest?'rest '+restTxt(+e.rest):''].filter(Boolean).join(' · '))}</div>${sg?`<div class="today"><span>Today</span><b>${esc(sugLine(sg))}</b></div>`:''}
+  <div class="tg">${esc([tgt,e.rest?'rest '+restTxt(+e.rest):''].filter(Boolean).join(' · '))}</div>${sg?`<div class="tbox"><span>Today</span><b>${esc(sugLine(sg))}</b></div>`:''}
   ${e.cue?`<div class="prev">${esc(e.cue)}</div>`:''}
   <div class="prev">${l?'Last time ('+fmtDate(l.w.start)+'): '+prev.map(s=>c?esc(s.m)+' min'+(s.lv?' at '+esc(s.lv):''):esc(wDisp(s.w))+' × '+esc(s.r??'')).join(', '):(c?'':'First time logging this')}</div>
   ${h?`<div class="hint">${esc(h)}</div>`:''}
