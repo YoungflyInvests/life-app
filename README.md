@@ -22,3 +22,4 @@ The Invest tab shows a portfolio with day and open P&L in CAD, a factor risk mod
 
 ## Habits
 The Habits tab has daily check-offs with streaks, a month calendar and per-habit stats. Add, rename, reorder or remove habits and pick the days each one counts; days left off don't break a streak. You can fill in past days. Gym days show alongside from the workout log. Habits are stored on the phone and go into the Export backup.
+Habits can be a check-off or a number you type (hours of sleep, steps, minutes). Number habits have a goal: the day is green when you hit it, yellow when you reach 80% of it (change this per habit in Edit) and red below that, both on the Today screen and in the month calendar.

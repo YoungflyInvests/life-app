@@ -107,3 +107,46 @@ nav.tabs button{min-width:0}
 /* caffeine card */
 .hbquit .muted{grid-column:1/-1}
 .hbquit button{grid-column:1/-1;justify-self:start}
+/* typed numbers with green / yellow / red against the goal */
+.hblist:has(.hbnum){gap:10px}
+.hbrow.hbnum{border:1.5px solid var(--line);border-radius:16px;padding:12px 12px 12px 16px;min-height:84px;align-items:center;--hy:light-dark(#b7860b,#e6b93c);--hr:light-dark(#c23b3b,#ef6b6b)}
+.hblist .hbrow.hbnum:first-child{border-top:1.5px solid var(--line)}
+.hbnum .grow{display:block;min-width:0}
+.hbnum b{display:block;font-size:17px;line-height:1.25}
+.hbnum .hbmeta{margin-top:3px}
+.hbgoal{display:flex;align-items:center;gap:10px;margin-top:4px;font-size:12.5px;color:var(--mute)}
+.hbgoal .hbdots{margin-left:0}
+.hbdots i.nr{background:light-dark(#e0a810,#e6b93c)}
+.hbdots i.lo{background:light-dark(#c23b3b,#ef6b6b)}
+.hbin{flex:none;display:grid;justify-items:center;gap:2px;cursor:text}
+.hbin input{width:96px;height:52px;min-height:52px;text-align:center;font-size:20px;font-weight:600;border-radius:12px;border:1.5px solid var(--line);background:var(--soft);padding:0 6px;font-variant-numeric:tabular-nums}
+.hbin input:focus{border-color:var(--ink);background:var(--bg)}
+.hbin span{font-size:11.5px;color:var(--mute);text-transform:lowercase}
+.hbnum.g-hit{background:color-mix(in srgb,var(--ok) 10%,var(--bg));border-color:color-mix(in srgb,var(--ok) 60%,var(--bg))}
+.hbnum.g-hit .hbstate{color:var(--ok);font-weight:600}
+.hbnum.g-hit .hbin input{border-color:var(--ok)}
+.hbnum.g-near{background:color-mix(in srgb,var(--hy) 12%,var(--bg));border-color:color-mix(in srgb,var(--hy) 65%,var(--bg))}
+.hbnum.g-near .hbstate{color:var(--hy);font-weight:600}
+.hbnum.g-near .hbin input{border-color:var(--hy)}
+.hbnum.g-low{background:color-mix(in srgb,var(--hr) 9%,var(--bg));border-color:color-mix(in srgb,var(--hr) 60%,var(--bg))}
+.hbnum.g-low .hbstate{color:var(--hr);font-weight:600}
+.hbnum.g-low .hbin input{border-color:var(--hr)}
+.hboff .hbrow.hbnum{opacity:.7}
+/* calendar colors for one number habit */
+.hbc{position:relative}
+.hbc small{display:block;font-size:10px;line-height:1;margin-top:-2px;opacity:.9;font-weight:600}
+.hbc.full,.hbc.near,.hbc.low{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px}
+.hbc.near{background:light-dark(#f2c230,#d9a925);color:#2a2000}
+.hbc.low{background:light-dark(#d64545,#d85a5a);color:#fff}
+.hbkey i.near{background:light-dark(#f2c230,#d9a925)}
+.hbkey i.low{background:light-dark(#d64545,#d85a5a)}
+/* edit: how you log it */
+.hbmode{display:flex;gap:6px}
+.hbmode .chip{flex:1;min-height:38px}
+.hbgoals{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hbgoals label:last-child{grid-column:1/-1}
+.hbgoals input{min-width:0}
+.hbpct{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.hbpct input{width:72px;text-align:center}
+@media (max-width:420px){.hbin input{width:84px}}
+.hbchips .chip.on,.hbdays .chip.on,.hbmode .chip.on{background:var(--ink);color:var(--bg)}
