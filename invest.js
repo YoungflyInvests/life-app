@@ -643,7 +643,7 @@ const fmtMY=x=>new Date(x+'T12:00:00').toLocaleDateString(undefined,{month:'shor
 function vFx(){
   const h=C.px[FXS],live=C.fx&&C.fx.r>0?C.fx:null;
   const last=h&&h.c.length?h.c[h.c.length-1]:null;
-  const now=D.demo?last:live?live.r:last;
+  const now=(D.demo?last:live?live.r:last)||fxRate();
   const book_=fxRate();
   const N={'1M':22,'3M':65,'1Y':261,'2Y':522}[fxRange]||261;
   const c=h?h.c.slice(-N):[],d=h?h.d.slice(-N):[];
@@ -661,8 +661,8 @@ function vFx(){
   <section class="band"><div class="wrap list">${demoBadge()}${prog()}
    ${!D.demo&&!D.keys.td?`<div class="warnb small">Add a free Twelve Data key in <a href="#inv-setup" data-iv="go" data-v="inv-setup">Setup</a> to track the rate. The converter below uses ${book_?'your rate from Setup':'a placeholder of '+FXF}.</div>`:''}
    <div class="card"><div class="row"><h3 class="grow">USD/CAD</h3><div class="seg" role="group" aria-label="Range">${['1M','3M','1Y','2Y'].map(k=>`<button data-iv="fxr" data-r="${k}" aria-pressed="${k===fxRange}">${k}</button>`).join('')}</div></div>
-    ${c.length>1?lineSvg([{v:c,col:'var(--navy,var(--acc))',w:2}],{label:'USD/CAD rate'})+`<div class="row small muted" style="margin-top:6px"><span class="grow">${fmtMY(d[0])} to ${fmtMY(d[d.length-1])}</span><span>Low ${r4(lo)} · High ${r4(hi)}</span></div>`:`<p class="small muted">${D.keys.td?(P.run?'The rate history loads after your stock prices.':'No rate history yet. Tap Load to fetch it.'):'No rate history yet.'}</p>${D.keys.td&&!P.run?'<button class="g" data-iv="refresh">Load</button>':''}`}</div>
-   <div class="card"><h3>Convert</h3><div class="grid2" style="margin-top:10px"><label class="f">CAD<input id="fxcad" inputmode="decimal" placeholder="0.00"></label><label class="f">USD<input id="fxusd" inputmode="decimal" placeholder="0.00"></label></div>
+    ${c.length>1?lineSvg([{v:c,col:'var(--navy,var(--acc))',w:2}],{label:'USD/CAD rate'})+`<div class="row small muted" style="margin-top:6px"><span class="grow">${fmtMY(d[0])} to ${fmtMY(d[d.length-1])}</span><span>Low ${r4(lo)} · High ${r4(hi)}</span></div>`:`<p class="small muted">${D.demo?'The demo book has no rate history. Your own book will show it.':D.keys.td?(P.run?'The rate history loads after your stock prices.':'No rate history yet. Tap Load to fetch it.'):'No rate history yet.'}</p>${D.keys.td&&!P.run&&!D.demo?'<button class="g" data-iv="refresh">Load</button>':''}`}</div>
+   <div class="card"><h3>Convert</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label class="f">CAD<input id="fxcad" inputmode="decimal" placeholder="0.00"></label><label class="f">USD<input id="fxusd" inputmode="decimal" placeholder="0.00"></label></div>
     <p class="small muted" style="margin:8px 0 0">At ${r4(now||book_||FXF)}. Before fees: banks and brokers usually charge 1 to 2.5% to convert, while Norbert's Gambit at a broker costs much less.</p></div>
    ${usd?`<div class="card"><h3>What it means for your book</h3><p class="small" style="margin:6px 0 0">You hold about ${money(usd)} USD in US stocks and cash. Each one-cent rise in USD/CAD adds about ${money(Math.abs(usd)*0.01)} CAD to your book in Canadian dollars, and each one-cent fall takes the same off.</p>${+D.fx.manual>0?`<p class="small muted" style="margin:6px 0 0">Your book uses the fixed rate ${r4(+D.fx.manual)} you set in Setup, not this live rate.</p>`:''}</div>`:''}
   </div></section>`;
