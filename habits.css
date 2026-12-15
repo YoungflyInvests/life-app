@@ -6,18 +6,18 @@
 .hbmeta{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:3px;font-size:13px;color:var(--mute)}
 .hbmeta>span:first-of-type{font-variant-numeric:tabular-nums}
 .hbf{width:15px;height:15px;fill:#e8803a;stroke:none;flex:none;margin-right:-4px}
-.hbdots{display:inline-flex;gap:3px;margin-left:auto}
-.hbdots i{width:8px;height:8px;border-radius:50%;background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
-.hbdots i.on{background:var(--ok);box-shadow:none}
-.hbdots i.miss{background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--neg,#c2416c);opacity:.55}
-.hbdots i.off,.hbdots i.pre{opacity:.35}
-.hbchk{width:52px;height:52px;min-height:52px;flex:none;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);color:var(--mute)}
+.hbdots{display:inline-flex;gap:4px;margin-left:auto}
+.hbdots i{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.hbdots i.on{background:var(--ok)}
+.hbdots i.miss{background:transparent;box-shadow:inset 0 0 0 1.5px var(--neg,#c2416c);opacity:.7}
+.hbdots i.off,.hbdots i.pre{opacity:.4}
+.hbrow .hbchk{width:52px;height:52px;min-height:52px;flex:none;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--mute)}
 .hbchk svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.6;opacity:.3}
-.hbchk[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
+.hbrow .hbchk[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
 .hbchk[aria-pressed=true] svg{opacity:1}
 .hbrow.done b{color:var(--mute)}
 .hboff .hbrow{opacity:.7}
-.hbauto{width:52px;height:52px;flex:none;border-radius:50%;display:grid;place-items:center;border:1.5px dashed var(--line);color:#fff}
+.hbauto{width:52px;height:52px;flex:none;border-radius:12px;display:grid;place-items:center;border:1.5px dashed var(--line);color:#fff}
 .hbauto.on{background:var(--navy,var(--acc));border:0}
 .hbauto svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.6}
 .hbempty .hbbig{width:52px;height:52px;stroke:var(--navy,var(--acc));fill:none;stroke-width:2.4;margin-bottom:4px}

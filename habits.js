@@ -66,7 +66,7 @@ function hero(){
   let a=0,b=0;active().forEach(h=>{for(let i=0;i<7;i++){const s=add(t,-i);if(s<since(h)||!sched(h,s))continue;if(s===t&&!done(h,s))continue;b++;if(done(h,s))a++}});
   return `<section class="band hero hbhero"><div class="wrap"><p style="margin:0 0 6px">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}</p>
   <h1>${!active().length?'Pick a few habits':!hs.length?'Nothing scheduled today':dn===hs.length?'All done today':(hs.length-dn)+' left today'}</h1>
-  <div class="stats"><div class="stat"><b>${dn}<small>/${hs.length}</small></b><span>done today</span></div><div class="stat"><b>${top}</b><span>longest current streak</span></div><div class="stat"><b>${b?Math.round(a/b*100)+'%':'–'}</b><span>last 7 days</span></div></div></div></section>`;
+  ${!active().length?'':`<div class="stats"><div class="stat"><b>${dn}<small>/${hs.length}</small></b><span>done today</span></div><div class="stat"><b>${top}</b><span>longest current streak</span></div><div class="stat"><b>${b?Math.round(a/b*100)+'%':'–'}</b><span>last 7 days</span></div></div>`}</div></section>`;
 }
 
 function vToday(){
