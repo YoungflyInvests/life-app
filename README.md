@@ -19,3 +19,6 @@ The Invest tab shows a portfolio with day and open P&L in CAD, a factor risk mod
 - Positions, cash, theses and events are stored on the phone only and go into the Export backup. Nothing about holdings is in this repository.
 - Prices come from free API keys you paste in Setup: Twelve Data (daily history, USD/CAD) and Finnhub (live quotes, company news, earnings dates). Keys stay on the phone and are not in the backup.
 - Import positions from a Questrade CSV export or any CSV with symbol and quantity columns. Try the demo book to see it with made-up prices.
+
+## Habits
+The Habits tab has daily check-offs with streaks, a month calendar and per-habit stats. Add, rename, reorder or remove habits and pick the days each one counts; days left off don't break a streak. You can fill in past days. Gym days show alongside from the workout log. Habits are stored on the phone and go into the Export backup.

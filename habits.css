@@ -1,0 +1,58 @@
+/* Life app: Habits section */
+.hblist{display:grid}
+.hbrow{display:flex;align-items:center;gap:12px;padding:14px 0;border-top:1px solid var(--line);width:100%;background:none;border-radius:0;text-align:left;font-weight:400;min-height:68px}
+.hblist .hbrow:first-child{border-top:0}
+.hbrow b{font-weight:600;font-size:16px}
+.hbmeta{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:3px;font-size:13px;color:var(--mute)}
+.hbmeta>span:first-of-type{font-variant-numeric:tabular-nums}
+.hbf{width:15px;height:15px;fill:#e8803a;stroke:none;flex:none;margin-right:-4px}
+.hbdots{display:inline-flex;gap:3px;margin-left:auto}
+.hbdots i{width:8px;height:8px;border-radius:50%;background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
+.hbdots i.on{background:var(--ok);box-shadow:none}
+.hbdots i.miss{background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--neg,#c2416c);opacity:.55}
+.hbdots i.off,.hbdots i.pre{opacity:.35}
+.hbchk{width:52px;height:52px;min-height:52px;flex:none;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);color:var(--mute)}
+.hbchk svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.6;opacity:.3}
+.hbchk[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
+.hbchk[aria-pressed=true] svg{opacity:1}
+.hbrow.done b{color:var(--mute)}
+.hboff .hbrow{opacity:.7}
+.hbauto{width:52px;height:52px;flex:none;border-radius:50%;display:grid;place-items:center;border:1.5px dashed var(--line);color:#fff}
+.hbauto.on{background:var(--navy,var(--acc));border:0}
+.hbauto svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.6}
+.hbempty .hbbig{width:52px;height:52px;stroke:var(--navy,var(--acc));fill:none;stroke-width:2.4;margin-bottom:4px}
+.hbst{display:grid;gap:6px;max-width:320px;margin:0 auto;text-align:left}
+.hbst span{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-weight:500}
+.hbchips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.hbchips::-webkit-scrollbar{display:none}
+.hbchips .chip{flex:none;white-space:nowrap}
+.hbcal{display:grid;gap:6px}
+.hbdow,.hbgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.hbdow span{text-align:center;font-size:12px;color:var(--mute);font-weight:600}
+.hbc{aspect-ratio:1;min-height:0;padding:0;border-radius:10px;background:var(--soft);display:grid;place-items:center;font-weight:500;font-size:14px;font-variant-numeric:tabular-nums}
+.hbc b{font-weight:500}
+.hbc.blank{background:none}
+.hbc.full{background:var(--ok);color:#fff}
+.hbc.part{background:color-mix(in srgb,var(--ok) 35%,var(--bg))}
+.hbc.none{background:var(--bg);box-shadow:inset 0 0 0 1px var(--line);color:var(--mute)}
+.hbc.off,.hbc.pre,.hbc.fut{background:none;color:var(--mute);opacity:.5}
+.hbc.today{box-shadow:inset 0 0 0 2px var(--navy,var(--acc))}
+.hbc:disabled{opacity:.4}
+.hbkey{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--mute)}
+.hbkey i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;background:var(--soft)}
+.hbkey i.full{background:var(--ok)}.hbkey i.part{background:color-mix(in srgb,var(--ok) 35%,var(--bg))}.hbkey i.none{background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.hbkey i.off{opacity:.5}
+.hbstats{display:grid}
+.hbstat{padding:12px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center}
+.hbstat:first-child{border-top:0}
+.hbstat>b{font-weight:600}
+.hbstat>span{grid-column:1;font-size:13px;color:var(--mute)}
+.hbsn{grid-column:2;grid-row:1/3;display:flex;gap:14px;text-align:center}
+.hbsn b{display:block;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}
+.hbsn span{font-size:11.5px;color:var(--mute)}
+.hbeds{display:grid}
+.hbed{display:grid;gap:8px;padding:14px 0;border-top:1px solid var(--line)}
+.hbed:first-child{border-top:0;padding-top:4px}
+.hbed .x{flex:none}
+.hbdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.hbdays .chip{padding:4px 0;min-height:34px;font-size:12.5px}
+nav.tabs button{min-width:0}

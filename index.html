@@ -197,6 +197,7 @@ dialog .in{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 @media(max-width:360px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.stat b{font-size:26px}.sub button{padding:6px 7px;font-size:13px}}
 </style>
 <link rel="stylesheet" href="invest.css">
+<link rel="stylesheet" href="habits.css">
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
@@ -208,11 +209,13 @@ dialog .in{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 <button data-go="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
 <button data-go="gym-log"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Gym</button>
 <button data-go="inv-risk"><svg viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M8 15l4-4 3 3 5-6"/></svg>Invest</button>
+<button data-go="hab-today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.6 2.6 5-5.2"/></svg>Habits</button>
 <button data-go="more"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><path d="M16.5 13.5v6M13.5 16.5h6"/></svg>Sections</button>
 </nav>
 <dialog id="dlg"><div class="in" id="dlgin"></div></dialog>
 <div id="toastbox"></div>
 <script src="invest.js"></script>
+<script src="habits.js"></script>
 <script src="ptr.js"></script>
 <script>
 {
@@ -250,7 +253,7 @@ const PLAN=[
   ['Seated leg curl',2,'12-15',60,'Slow on the way back.'],
   ['Incline treadmill walk',1,'20-25',0,'Incline 8 to 12, about 5 km/h.']]}];
 const WEEK=[['Mon','Push A'],['Tue','Pull A'],['Wed','Cardio or basketball'],['Thu','Push B'],['Fri','Pull B + legs'],['Sat','Basketball or rest'],['Sun','Rest']];
-const FUTURE=[['Habits','Daily check-offs and streaks'],['Tasks','To-dos with due dates'],['Sleep','Bedtime, wake time, how you felt'],['Study','Classes, deadlines, focus time'],['Money','Spending and budgets']];
+const FUTURE=[['Tasks','To-dos with due dates'],['Sleep','Bedtime, wake time, how you felt'],['Study','Classes, deadlines, focus time'],['Money','Spending and budgets']];
 
 let S={workouts:{},routines:{},body:{},exercises:{},settings:{unit:'lb',rest:90},active:null,goal:null,food:{days:{}},outbox:{}};
 let mode='connecting', db=null, uid=null, view='home', ui={exSel:'',hist:null};
@@ -373,19 +376,19 @@ function suggest(name,repsTxt,skipId){
 function sugLine(sg){if(!sg)return '';const w=sg.wd?r1(sg.wd)+' '+U():'Bodyweight';const tag={up:'↑ ',drop:'↓ ',hold:'= ',reps:'+1 rep · '}[sg.kind]||'';return tag+w+' × '+(sg.kind==='reps'?sg.per.join(', '):sg.lo===sg.hi?sg.lo:sg.lo+'–'+sg.hi)}
 
 /* routing */
-const VIEWS=['home','gym-log','gym-food','gym-plan','gym-history','gym-progress','gym-goals','more','inv-port','inv-risk','inv-events','inv-setup','inv-pos','inv-fx'];
+const VIEWS=['home','gym-log','gym-food','gym-plan','gym-history','gym-progress','gym-goals','more','inv-port','inv-risk','inv-events','inv-setup','inv-pos','inv-fx','hab-today','hab-history','hab-edit'];
 function go(v){if(v==='gym-routines')v='gym-plan';if(!VIEWS.includes(v))v='home';view=v;if(location.hash!=='#'+v){try{history.replaceState(null,'','#'+v)}catch(e){}}render();window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v!==view&&VIEWS.includes(v)){view=v;render()}});
 function soft(){const a=document.activeElement;if(a&&$('#main').contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){pendingRender=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender){const a=document.activeElement;if(!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))){pendingRender=false;render()}}},50));
 
 function render(){
-  document.querySelectorAll('#tabs button').forEach(b=>{const g=b.dataset.go;const on=g==='home'?view==='home':g==='more'?view==='more':g==='inv-risk'?view.startsWith('inv-'):view.startsWith('gym');b.setAttribute('aria-current',on?'page':'false')});
+  document.querySelectorAll('#tabs button').forEach(b=>{const g=b.dataset.go;const on=g==='home'?view==='home':g==='more'?view==='more':g==='inv-risk'?view.startsWith('inv-'):g==='hab-today'?view.startsWith('hab-'):view.startsWith('gym');b.setAttribute('aria-current',on?'page':'false')});
   const sub=view.startsWith('gym')?[['gym-log',S.active?'Workout':'Today'],['gym-food','Food'],['gym-plan','Plan'],['gym-history','History'],['gym-progress','Progress'],['gym-goals','Goals']]:null;
-  const sub2=sub||(view.startsWith('inv-')&&window.Invest?Invest.sub(view):null);
+  const sub2=sub||(view.startsWith('inv-')&&window.Invest?Invest.sub(view):null)||(view.startsWith('hab-')&&window.Habits?Habits.sub(view):null);
   $('#subnav').innerHTML=sub2?'<div class="sub">'+sub2.map(([k,l,on])=>`<button data-go="${k}" aria-current="${view===k||on?'page':'false'}">${l}</button>`).join('')+'</div>':'';
   const f={home:vHome,'gym-log':vLog,'gym-food':vFood,'gym-plan':vPlan,'gym-history':vHistory,'gym-progress':vProgress,'gym-goals':vGoals,more:vMore}[view];
-  $('#main').innerHTML=view.startsWith('inv-')?(window.Invest?Invest.html(view):'<section class="band"><p>Investing did not load. Close and reopen the app.</p></section>'):f();
+  $('#main').innerHTML=view.startsWith('hab-')?(window.Habits?Habits.html(view):'<section class="band"><p>Habits did not load. Close and reopen the app.</p></section>'):view.startsWith('inv-')?(window.Invest?Invest.html(view):'<section class="band"><p>Investing did not load. Close and reopen the app.</p></section>'):f();
   const sc=$('#subnav [aria-current=page]');if(sc)try{sc.scrollIntoView({block:'nearest',inline:'nearest'})}catch(e){}
   if(view==='gym-progress'||view==='gym-goals')drawCharts();
   renderBar();setSync();
@@ -418,13 +421,14 @@ function vHome(){
   ${(()=>{const t=fTargets(),x=ftot(dayKey(Date.now()))||{k:0,p:0},aim=fAim(t);return `<button class="card fhome" data-go="gym-food"><div class="muted small">Food today</div><div class="row" style="margin-top:4px"><b class="grow">${aim?(x.k<=aim?big(aim-x.k)+' kcal left':big(x.k-aim)+' kcal over'):big(x.k)+' kcal'}</b><span class="muted">${big(x.p)}${t.p?' / '+big(t.p):''} g protein</span></div></button>`})()}
   ${all[0]?`<div class="card"><div class="muted small">Last workout · ${fmtDate(all[0].start)}</div><h3 style="margin-top:4px">${esc(all[0].name||'Workout')}</h3><div class="muted">${wsum(all[0])}</div></div>`:''}
   <h2 style="margin-top:6px">Your sections</h2>
-  <div class="sec"><button class="tile live" data-go="gym-log"><span class="small">Live</span><h3>Gym</h3></button><button class="tile live" data-go="inv-risk"><span class="small">Live</span><h3>Investing</h3></button>${FUTURE.slice(0,3).map(([n])=>`<button class="tile" data-go="more"><span class="small muted">Not built yet</span><h3>${n}</h3></button>`).join('')}</div>
+  <div class="sec"><button class="tile live" data-go="gym-log"><span class="small">Live</span><h3>Gym</h3></button><button class="tile live" data-go="inv-risk"><span class="small">Live</span><h3>Investing</h3></button>${habTile()}${FUTURE.slice(0,3).map(([n])=>`<button class="tile" data-go="more"><span class="small muted">Not built yet</span><h3>${n}</h3></button>`).join('')}</div>
   </div></section>`;
 }
 function wsum(w){const p=[];const n=nsets(w);if(n)p.push(n+' sets',big(toU(vol(w)))+' '+U());const c=cmin(w);if(c)p.push(c+' min cardio');if((w.end||w.start)-w.start>=60000)p.push(fmtDur(w.end-w.start));return p.join(' · ')}
+function habTile(){const h=window.Habits&&Habits.summary();return `<button class="tile live" data-go="hab-today"><span class="small">${!h?'Live':!h.n?'Pick your habits':!h.due?'Nothing due today':h.done+' of '+h.due+' done today'}</span><h3>Habits</h3></button>`}
 function vMore(){
-  return `<section class="band"><div class="wrap list"><h1>Sections</h1><p class="muted" style="margin:0">Gym and Investing are live. The rest are slots for what comes next. Tell Claude which one you want and how you'd use it.</p>
-  <div class="sec"><button class="tile live" data-go="gym-log"><span class="small">Live</span><h3>Gym</h3></button><button class="tile live" data-go="inv-risk"><span class="small">Live</span><h3>Investing</h3></button>${FUTURE.map(([n,d])=>`<div class="tile"><span class="small muted">${d}</span><h3>${n}</h3></div>`).join('')}</div></div></section>`;
+  return `<section class="band"><div class="wrap list"><h1>Sections</h1><p class="muted" style="margin:0">Gym, Investing and Habits are live. The rest are slots for what comes next. Tell Claude which one you want and how you'd use it.</p>
+  <div class="sec"><button class="tile live" data-go="gym-log"><span class="small">Live</span><h3>Gym</h3></button><button class="tile live" data-go="inv-risk"><span class="small">Live</span><h3>Investing</h3></button>${habTile()}${FUTURE.map(([n,d])=>`<div class="tile"><span class="small muted">${d}</span><h3>${n}</h3></div>`).join('')}</div></div></section>`;
 }
 const DUMB=`<svg viewBox="0 0 120 60"><rect x="8" y="14" width="12" height="32" rx="3"/><rect x="22" y="8" width="12" height="44" rx="3"/><path d="M34 30h52"/><rect x="86" y="8" width="12" height="44" rx="3"/><rect x="100" y="14" width="12" height="32" rx="3"/></svg>`;
 function exTable(r){return `<div class="pl">${(r.ex||[]).map(e=>`<div class="pe"><div class="grow"><b>${esc(e.n)}</b><div class="muted small">${esc(e.cue||'')}</div>${(()=>{const sg=suggest(e.n,e.reps);return sg?`<div class="nx">Next: ${esc(sugLine(sg))}</div>`:''})()}</div><div class="pn">${isC(e.n)?esc(rng(e.reps))+' min':esc(e.sets)+' × '+esc(rng(e.reps))}<span>${e.rest?'rest '+restTxt(+e.rest):''}</span></div></div>`).join('')}</div>`}
@@ -695,14 +699,14 @@ function settings(){
     if(k==='import'){const f=$('#impf');f.value='';f.onchange=()=>importData(f.files[0]);f.click()}};
 }
 $('#gear').onclick=settings;
-function exportData(){const data={app:'life',v:1,exported:new Date().toISOString(),workouts:S.workouts,routines:S.routines,body:S.body,goal:S.goal,exercises:S.exercises,food:S.food,settings:S.settings,invest:window.Invest?Invest.exportData():undefined};
+function exportData(){const data={app:'life',v:1,exported:new Date().toISOString(),workouts:S.workouts,routines:S.routines,body:S.body,goal:S.goal,exercises:S.exercises,food:S.food,settings:S.settings,invest:window.Invest?Invest.exportData():undefined,habits:window.Habits?Habits.exportData():undefined};
   const blob=new Blob([JSON.stringify(data)],{type:'application/json'});const name='life-backup-'+dayKey(Date.now())+'.json';
   const file=typeof File==='function'?new File([blob],name,{type:'application/json'}):null;
   if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:'Life backup'}).catch(()=>{});return}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 async function importData(f){if(!f)return;try{const d=JSON.parse(await f.text());if(!d||d.app!=='life'||typeof d.workouts!=='object')throw 0;
   const n=Object.keys(d.workouts||{}).length;if(!confirm('Replace what is on this phone with the backup ('+n+' workouts)?'))return;
-  for(const k of ['workouts','routines','body','exercises'])S[k]=d[k]||{};S.goal=d.goal||null;S.food=d.food&&typeof d.food==='object'?d.food:{days:{}};S.settings=Object.assign({unit:'lb',rest:90},d.settings||{});S.active=null;S.outbox={};if(d.invest&&window.Invest)Invest.importData(d.invest);saveLocal();closeDlg();render();toast('Backup imported.')}
+  for(const k of ['workouts','routines','body','exercises'])S[k]=d[k]||{};S.goal=d.goal||null;S.food=d.food&&typeof d.food==='object'?d.food:{days:{}};S.settings=Object.assign({unit:'lb',rest:90},d.settings||{});S.active=null;S.outbox={};if(d.invest&&window.Invest)Invest.importData(d.invest);if(d.habits&&window.Habits)Habits.importData(d.habits);saveLocal();closeDlg();render();toast('Backup imported.')}
   catch(e){toast('That file is not a Life backup.')}}
 /* food */
 const FLOOR=1800;
@@ -827,7 +831,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='exsel'){ui.exSel=e.target.value;render()}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='bw')document.querySelector('[data-a=addbw]')?.click();if(e.key==='Enter'&&['fn','fk','fp'].includes(e.target.id))document.querySelector('[data-a=fadd]')?.click();if(e.key==='Enter'&&['tk','tp'].includes(e.target.id))document.querySelector('[data-a=ftot]')?.click()});
 
-function start(){loadLocal();if(window.Invest)Invest.attach({go,render:soft,toast});if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}let h=location.hash.slice(1);if(h==='gym-routines')h='gym-plan';view=VIEWS.includes(h)?h:(S.active?'gym-log':'home');render();connect();if(!S.settings.welcomed&&!Object.keys(S.workouts).length)setTimeout(firstRun,100)}
+function start(){loadLocal();if(window.Invest)Invest.attach({go,render:soft,toast});if(window.Habits)Habits.attach({go,render:soft,toast,gym:()=>({days:new Set(wl().filter(w=>nsets(w)>0||cmin(w)>0).map(w=>dayKey(w.start))),week:weekCount(),per:perWeek()})});if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}let h=location.hash.slice(1);if(h==='gym-routines')h='gym-plan';view=VIEWS.includes(h)?h:(S.active?'gym-log':'home');render();connect();if(!S.settings.welcomed&&!Object.keys(S.workouts).length)setTimeout(firstRun,100)}
 start();
 }
 
