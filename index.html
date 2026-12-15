@@ -146,6 +146,7 @@ label.f{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
 .ink .big small,.big small{font-size:18px}
 .fb{margin-top:10px}.fb .row{font-size:14px;margin-bottom:6px}.fb .tr{height:12px;background:rgba(255,255,255,.18);border-radius:6px;overflow:hidden}.fb .tr div{height:100%;background:var(--acc);border-radius:6px}
 .fnav .wg{min-width:44px;font-size:22px;padding:0}.fnav .wg[disabled]{opacity:.3}
+.fchip{display:inline-flex;gap:6px;align-items:center;max-width:100%;white-space:nowrap}.fchip .fcn{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .fi{border-bottom:1px solid var(--line);padding:4px 0;gap:8px}
 .fhome{text-align:left;width:100%;font:inherit;color:inherit}
 .warnb{border-left:4px solid var(--acc);background:var(--soft);padding:12px 14px;border-radius:8px}
@@ -742,8 +743,8 @@ function vFood(){
   <input id="fn" placeholder="What you ate (optional)" aria-label="Food name" autocomplete="off">
   <div class="two"><input id="fk" inputmode="numeric" placeholder="Calories" aria-label="Calories"><input id="fp" inputmode="decimal" placeholder="Protein g" aria-label="Protein in grams"></div>
   <button class="p" data-a="fadd">Add</button>
-  ${chips.length?`<div class="small muted">Tap to add again</div><div class="chips">${chips.map((c,i)=>`<button class="chip" data-a="fchip" data-i="${i}">${esc(c.n)} <span class="muted">${big(c.k)}</span></button>`).join('')}</div>`:''}
-  ${(d.items||[]).length?`<div class="small">${d.items.map(it=>`<div class="row fi"><span class="grow">${esc(it.n||'Food')}</span><span class="muted">${big(it.k)} kcal${it.p?' · '+r1(it.p)+' g':''}</span><button class="x" data-a="frm" data-id="${esc(it.id)}" aria-label="Remove ${esc(it.n||'food')}">×</button></div>`).join('')}</div>`:''}
+  ${chips.length?`<div class="small muted">Tap to add again</div><div class="chips">${chips.map((c,i)=>`<button class="chip fchip" data-a="fchip" data-i="${i}"><span class="fcn">${esc(c.n)}</span> <span class="muted">${big(c.k)}</span></button>`).join('')}</div>`:''}
+  ${(d.items||[]).length?`<div class="small">${d.items.map(it=>`<div class="row fi"><span class="grow" style="min-width:0;overflow-wrap:anywhere">${esc(it.n||'Food')}</span><span class="muted">${big(it.k)} kcal${it.p?' · '+r1(it.p)+' g':''}</span><button class="x" data-a="frm" data-id="${esc(it.id)}" aria-label="Remove ${esc(it.n||'food')}">×</button></div>`).join('')}</div>`:''}
   </div>
   <div class="card list"><h3>Using Lose It?</h3><div class="muted small">Enter the day's totals from Lose It instead of each food.</div>
   <div class="two"><input id="tk" inputmode="numeric" placeholder="Total calories" aria-label="Total calories" value="${d.tot?esc(d.tot.k):''}"><input id="tp" inputmode="decimal" placeholder="Total protein g" aria-label="Total protein in grams" value="${d.tot?esc(d.tot.p||''):''}"></div>
