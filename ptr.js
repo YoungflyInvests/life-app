@@ -24,7 +24,7 @@ ${Array.from({length:N},(_,i)=>`#ptr.spin .ptr-s i:nth-child(${i+1}){opacity:${(
   const cur=()=>{try{return view}catch(e){return location.hash.slice(1)}};
   const resting=()=>!!document.querySelector('.wbar.rest');
   const blocked=t=>{const d=document.getElementById('dlg');if(d&&d.open)return true;const a=document.activeElement;
-    if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return true;return !!(t&&t.closest&&t.closest('input,textarea,select,[contenteditable],svg,canvas'))};
+    if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return true;return !!(t&&t.closest&&t.closest('input,textarea,select,[contenteditable],svg,canvas,.ivsc'))};
   const headBottom=()=>{const h=document.querySelector('header.top');return h?Math.max(0,h.getBoundingClientRect().bottom):0};
   // Rubber band: easy at first, stiffer the further you pull.
   const band=d=>{const m=140;return m*(1-Math.exp(-d/(m*1.6)))*1.25};

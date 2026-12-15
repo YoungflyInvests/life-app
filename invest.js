@@ -329,8 +329,51 @@ function lineSvg(series,opt={}){
     return `<path d="${d}" fill="none" style="stroke:${s.col}" stroke-width="${s.w||2}" ${s.dash?'stroke-dasharray="4 4"':''} vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`}).join('');
   const z=opt.zero&&lo<0&&hi>0?`<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" style="stroke:var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`:'';
   const hl=(opt.hlines||[]).map(h=>`<line x1="0" x2="${W}" y1="${Y(h.v).toFixed(1)}" y2="${Y(h.v).toFixed(1)}" style="stroke:${h.col}" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`).join('');
-  return `<svg class="ivch" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(opt.label||'Chart')}">${z}${hl}${paths}</svg>`;
+  const svg=`<svg class="ivch" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(opt.label||'Chart')}">${z}${hl}${paths}</svg>`;
+  if(!opt.dates)return svg;
+  // Scrubbable: drag a finger (or move the mouse) across the chart to read the date and value at that point.
+  const k='sc'+(++scSeq);SC.set(k,{d:opt.dates,s:series,lo,hi,n,fmt:opt.fmt||(v=>v.toFixed(2)),chg:opt.chg!==false&&series.length===1});
+  if(SC.size>40)SC.delete(SC.keys().next().value);
+  const dots=series.map((s,j)=>`<i class="ivsc-dot" data-j="${j}" style="background:${s.col}"></i>`).join('');
+  const leg=series.length>1&&series.some(s=>s.name)?`<div class="ivleg small ivsc-leg">${series.map((s,j)=>`<span><i style="background:${s.col}"></i>${esc(s.name||'')} <b data-j="${j}"></b></span>`).join('')}</div>`:'';
+  const hint=`Drag across the chart to see any day${series.length===1&&opt.chg!==false?'. The % is from its first day':''}.`;
+  return `<div class="ivsc" data-sc="${k}"><div class="ivsc-read small"></div><div class="ivsc-box">${svg}<div class="ivsc-x"></div>${dots}</div><div class="ivsc-hint small muted">${hint}</div>${leg}</div>`;
 }
+const SC=new Map();let scSeq=0;
+// Finds the closest point with data to fraction f across the chart.
+function scIdx(c,f){let i=Math.round(Math.max(0,Math.min(1,f))*(c.n-1));const ok=j=>c.s.some(s=>s.v[j]!=null&&isFinite(s.v[j]));
+  for(let r=0;r<c.n;r++){if(i-r>=0&&ok(i-r))return i-r;if(i+r<c.n&&ok(i+r))return i+r}return -1}
+function scDate(c,i){const d=c.d[i];return d?fmtMY(d):''}
+// Draws the readout and crosshair for point i, or the latest point when i is null.
+function scShow(el,i){
+  const c=SC.get(el.dataset.sc);if(!c)return;const live=i!=null;if(!live)i=scIdx(c,1);if(i<0)return;
+  const v0=c.s[0].v,v=v0[i];let first=null;for(let j=0;j<c.n;j++)if(v0[j]!=null&&isFinite(v0[j])){first=v0[j];break}
+  const ch=c.chg&&v!=null&&first?v/first-1:null;
+  const rd=el.querySelector('.ivsc-read');
+  if(rd)rd.innerHTML=`${v!=null&&isFinite(v)?`<b class="ivsc-v">${c.s.length>1&&c.s[0].name?esc(c.s[0].name)+' ':''}${esc(c.fmt(v))}</b> `:''}${ch!=null?`<span class="${cl(ch)}">${pct(ch,1)}</span> `:''}<span class="muted">${esc(scDate(c,i))}${live?'':' · latest'}</span>`;
+  el.querySelectorAll('.ivsc-leg b').forEach(b=>{const x=c.s[+b.dataset.j].v[i];b.textContent=x!=null&&isFinite(x)?c.fmt(x):'–'});
+  const x=el.querySelector('.ivsc-x'),left=(i/Math.max(1,c.n-1)*100)+'%';
+  el.classList.toggle('on',live);
+  if(x)x.style.left=left;
+  el.querySelectorAll('.ivsc-dot').forEach(dt=>{const y=c.s[+dt.dataset.j].v[i];
+    if(!live||y==null||!isFinite(y)){dt.style.display='none';return}
+    dt.style.display='';dt.style.left=left;dt.style.top=((c.hi-y)/(c.hi-c.lo)*100)+'%'});
+}
+function scAt(el,clientX){const c=SC.get(el.dataset.sc),b=el.querySelector('.ivsc-box');if(!c||!b)return;
+  const r=b.getBoundingClientRect();if(!r.width)return;const i=scIdx(c,(clientX-r.left)/r.width);if(i>=0)scShow(el,i)}
+let scOn=null;
+function scEnd(){if(scOn){const el=scOn;scOn=null;if(el.isConnected)scShow(el,null)}}
+document.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.ivsc-box');if(!b)return;
+  const el=b.closest('.ivsc');scEnd();scOn=el;try{b.setPointerCapture(e.pointerId)}catch(_){}scAt(el,e.clientX)});
+document.addEventListener('pointermove',e=>{
+  if(scOn&&scOn.isConnected&&(e.buttons||e.pointerType!=='mouse')){scAt(scOn,e.clientX);return}
+  if(e.pointerType==='mouse'){const b=e.target.closest&&e.target.closest('.ivsc-box');
+    if(b){const el=b.closest('.ivsc');if(scOn!==el){scEnd();scOn=el}scAt(el,e.clientX)}else scEnd()}});
+for(const t of ['pointerup','pointercancel'])document.addEventListener(t,e=>{if(e.pointerType!=='mouse'||t==='pointercancel')scEnd()});
+document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('.ivsc-box'))e.preventDefault()});
+// Fill each chart's readout with its latest point whenever the page redraws.
+function scInit(root){(root||document).querySelectorAll('.ivsc').forEach(el=>{if(!el.dataset.ok){el.dataset.ok=1;scShow(el,null)}})}
+new MutationObserver(()=>scInit()).observe(document.documentElement,{childList:true,subtree:true});
 function dvBars(items,scale,fmt){
   const mx=Math.max(scale||0,...items.map(i=>Math.abs(i.v)))||1;
   return '<div class="dv">'+items.map(i=>{const w=Math.min(50,Math.abs(i.v)/mx*50);
@@ -660,8 +703,7 @@ function vRisk(){
     <div class="ivtbl"><div class="ivth"><span>Name</span><span>Weight</span><span>Risk</span><span>If closed</span></div>
     ${posC.map(p=>`<button class="ivtr" data-iv="pos" data-s="${esc(p.s)}"><span><b>${esc(p.s)}</b></span><span>${upct(p.w)}</span><span>${upct(p.pc)}</span><span class="${p.wi<0?'up':'dn'}">${pct(p.wi)}</span></button>`).join('')}</div></div>
    ${at.d.length>5?`<div class="card"><h3>Where returns came from</h3><p class="small muted">Cumulative, % of book, since ${fmtD(at.d[0])}. Uses today's holdings for the whole period.</p>
-    ${lineSvg([{v:at.tot,col:'var(--ink)',w:2.5},{v:at.mkt,col:'#3a7bd5'},{v:at.sty,col:'#a06cd5'},{v:at.sec,col:'#e0a100'},{v:at.idio,col:'var(--ok)',w:2.5}],{zero:1,label:'Return attribution'})}
-    <div class="ivleg small"><span><i style="background:var(--ink)"></i>Total ${pct(at.tot[last])}</span><span><i style="background:#3a7bd5"></i>Market ${pct(at.mkt[last])}</span><span><i style="background:#a06cd5"></i>Styles ${pct(at.sty[last])}</span><span><i style="background:#e0a100"></i>Sectors ${pct(at.sec[last])}</span><span><i style="background:var(--ok)"></i>Stock picking ${pct(at.idio[last])}</span></div></div>`:''}
+    ${lineSvg([{v:at.tot,col:'var(--ink)',w:2.5,name:'Total'},{v:at.mkt,col:'#3a7bd5',name:'Market'},{v:at.sty,col:'#a06cd5',name:'Styles'},{v:at.sec,col:'#e0a100',name:'Sectors'},{v:at.idio,col:'var(--ok)',w:2.5,name:'Stock picking'}],{zero:1,label:'Return attribution',dates:at.d,fmt:v=>pct(v),chg:false})}</div>`:''}
    ${hedges.length?`<div class="card"><h3>Hedge ideas</h3><p class="small muted">How a PM takes a tilt to zero without selling names they like: short the matching ETF, or buy puts on it. Shorting needs a margin account, and a TFSA can't hold shorts. Information only.</p><div class="list small" style="margin-top:8px">${hedges.map(h=>`<div><b>${esc(h.n)} ${sg(h.x)}</b>: ${esc(h.txt)}</div>`).join('')}</div></div>`:''}
    ${m.skipped.length?`<div class="small muted">Not in the model yet (no price history): ${esc(m.skipped.join(', '))}.</div>`:''}
    <details class="card small"><summary><b>How this is calculated</b></summary>
@@ -677,7 +719,7 @@ function vPos(){
   const m=D.keys.td||D.demo?getModel(b):null,pm=m&&m.per&&m.per[sel];
   let chart='',hi=null,lo=null;
   if(h&&h.c.length>20){const c=h.c.slice(-252);hi=Math.max(...c);lo=Math.min(...c);
-    chart=`<div class="card"><div class="row"><h3 class="grow">Price, last year</h3><span class="small muted">${pct(c[c.length-1]/c[0]-1)}</span></div>${lineSvg([{v:c,col:'var(--acc)',w:2.5}],{hlines:p.cost?[{v:+p.cost,col:'var(--mute)'}]:[],label:'Price'})}<div class="small muted">Low ${px$(lo)} · High ${px$(hi)}${p.cost?' · dashed line is your cost':''}</div></div>`}
+    chart=`<div class="card"><div class="row"><h3 class="grow">Price, last year</h3><span class="small muted">${pct(c[c.length-1]/c[0]-1)}</span></div>${lineSvg([{v:c,col:'var(--acc)',w:2.5}],{hlines:p.cost?[{v:+p.cost,col:'var(--mute)'}]:[],label:'Price',dates:h.d.slice(-252),fmt:v=>px$(v)+' '+p.ccy})}<div class="small muted">Low ${px$(lo)} · High ${px$(hi)}${p.cost?' · dashed line is your cost':''}</div></div>`}
   const ne=nextEarn(sel),le=lastEarn(sel),su=C.surp[sel]||[];
   const ec=C.earn[sel];
   const kw=String(th.kw||'').toLowerCase().split(',').map(s=>s.trim()).filter(s=>s.length>1);
@@ -861,7 +903,7 @@ function vFx(){
   <section class="band"><div class="wrap list">${demoBadge()}${prog()}
    ${!D.demo&&!D.keys.td?`<div class="warnb small">Add a free Twelve Data key in <a href="#inv-setup" data-iv="go" data-v="inv-setup">Setup</a> to track the rate. The converter below uses ${book_?'your rate from Setup':'a placeholder of '+FXF}.</div>`:''}
    <div class="card"><div class="row"><h3 class="grow">USD/CAD</h3><div class="seg" role="group" aria-label="Range">${['1M','3M','1Y','2Y'].map(k=>`<button data-iv="fxr" data-r="${k}" aria-pressed="${k===fxRange}">${k}</button>`).join('')}</div></div>
-    ${c.length>1?lineSvg([{v:c,col:'var(--navy,var(--acc))',w:2}],{label:'USD/CAD rate'})+`<div class="row small muted" style="margin-top:6px"><span class="grow">${fmtMY(d[0])} to ${fmtMY(d[d.length-1])}</span><span>Low ${r4(lo)} · High ${r4(hi)}</span></div>`:`<p class="small muted">${D.demo?'The demo book has no rate history. Your own book will show it.':D.keys.td?(P.run?'The rate history loads after your stock prices.':'No rate history yet. Tap Load to fetch it.'):'No rate history yet.'}</p>${D.keys.td&&!P.run&&!D.demo?'<button class="g" data-iv="refresh">Load</button>':''}`}</div>
+    ${c.length>1?lineSvg([{v:c,col:'var(--navy,var(--acc))',w:2}],{label:'USD/CAD rate',dates:d,fmt:r4})+`<div class="row small muted" style="margin-top:6px"><span class="grow">${fmtMY(d[0])} to ${fmtMY(d[d.length-1])}</span><span>Low ${r4(lo)} · High ${r4(hi)}</span></div>`:`<p class="small muted">${D.demo?'The demo book has no rate history. Your own book will show it.':D.keys.td?(P.run?'The rate history loads after your stock prices.':'No rate history yet. Tap Load to fetch it.'):'No rate history yet.'}</p>${D.keys.td&&!P.run&&!D.demo?'<button class="g" data-iv="refresh">Load</button>':''}`}</div>
    <div class="card"><h3>Convert</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><label class="f">CAD<input id="fxcad" inputmode="decimal" placeholder="0.00"></label><label class="f">USD<input id="fxusd" inputmode="decimal" placeholder="0.00"></label></div>
     <p class="small muted" style="margin:8px 0 0">At ${r4(now||book_||FXF)}. Before fees: banks and brokers usually charge 1 to 2.5% to convert, while Norbert's Gambit at a broker costs much less.</p></div>
    ${usd?`<div class="card"><h3>What it means for your book</h3><p class="small" style="margin:6px 0 0">You hold about ${money(usd)} USD in US stocks and cash. Each one-cent rise in USD/CAD adds about ${money(Math.abs(usd)*0.01)} CAD to your book in Canadian dollars, and each one-cent fall takes the same off.</p>${+D.fx.manual>0?`<p class="small muted" style="margin:6px 0 0">Your book uses the fixed rate ${r4(+D.fx.manual)} you set in Setup, not this live rate.</p>`:''}</div>`:''}

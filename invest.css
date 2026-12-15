@@ -83,3 +83,17 @@ details summary{cursor:pointer}
 .ivchip.on{background:var(--navy,var(--acc));color:#fff;border-color:transparent}
 .ivth3,.ivtr3{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)!important}
 .ivsec2{margin:18px 0 0;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+
+/* Scrubbable charts: drag across to read a date and value */
+.ivsc{margin-top:10px}
+.ivsc-read{height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ivsc-read b{font-size:15px;font-variant-numeric:tabular-nums}
+.ivsc-read span{font-variant-numeric:tabular-nums}
+.ivsc-box{position:relative;margin-top:4px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:crosshair}
+.ivsc-box svg.ivch{margin-top:0}
+.ivsc-x{position:absolute;top:0;bottom:0;left:0;width:1px;margin-left:-.5px;background:var(--mute);opacity:0;pointer-events:none}
+.ivsc.on .ivsc-x{opacity:.75}
+.ivsc-dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;box-shadow:0 0 0 2px var(--bg);pointer-events:none;display:none}
+.ivsc-hint{margin-top:4px}
+.ivsc.on .ivsc-hint{visibility:hidden}
+.ivsc-leg b{font-weight:600;font-variant-numeric:tabular-nums}
