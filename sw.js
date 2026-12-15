@@ -1,7 +1,7 @@
 // Offline support. Pages load fresh from the network when online, so updates show on reopen,
 // and fall back to the cached copy when offline.
-const CACHE='life-v5';
-const SHELL=['./','./index.html','./manifest.webmanifest','./invest.js','./invest.css','./ptr.js','./icons/icon-192.png','./icons/apple-touch-icon.png'];
+const CACHE='life-v6';
+const SHELL=['./','./index.html','./manifest.webmanifest','./invest.js','./invest.css','./ptr.js','./theme.css','./icons/icon-192.png','./icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
