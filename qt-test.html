@@ -1,0 +1,15 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>QT test</title>
+<pre id=o>running…</pre>
+<script>
+const o=document.getElementById('o');const log=s=>o.textContent+= '\n'+s;
+async function t(name,url,opts){
+  try{const r=await fetch(url,opts);let b='';try{b=(await r.text()).slice(0,120)}catch(e){}log(name+' CORS OK: HTTP '+r.status+' '+b)}
+  catch(e){log(name+' CORS FAIL: '+e.message);
+    try{const r2=await fetch(url,{mode:'no-cors'});log(name+' no-cors reachable: type='+r2.type)}catch(e2){log(name+' unreachable: '+e2.message)}}
+}
+(async()=>{o.textContent='results:';
+await t('login','https://login.questrade.com/oauth2/token?grant_type=refresh_token&refresh_token=invalidtest123');
+await t('api01','https://api01.iq.questrade.com/v1/time',{headers:{Authorization:'Bearer invalidtest123'}});
+await t('api01-noauth','https://api01.iq.questrade.com/v1/time');
+log('done');})();
+</script>
