@@ -6,7 +6,8 @@
  --soft:light-dark(#f5f6f8,#181b23);
  --line:light-dark(#e7e9ee,#262a35);
  --acc:light-dark(#2f3d8f,#7f8fe8);
- --acc2:light-dark(#c2416c,#f08aac);
+ --acc2:light-dark(#3446a8,#9aa8ff);
+ --neg:light-dark(#c2416c,#f08aac);
  --ok:light-dark(#2f9a57,#5ccf8a);
  --navy:light-dark(#2f3d8f,#7f8fe8);
  --onnavy:light-dark(#ffffff,#0f1117);
@@ -31,7 +32,7 @@ header.top .brand b{color:var(--mute);font-weight:400}
 button{border-radius:10px;font-weight:500}
 button.p{background:var(--navy);color:var(--onnavy)}
 button.g{border-color:var(--line);background:var(--bg)}
-button.d{color:var(--acc2)}
+button.d{color:var(--neg)}
 :focus-visible{outline:2px solid var(--navy)}
 input,select,textarea{background:var(--bg);border-color:var(--line);border-radius:8px}
 
@@ -56,7 +57,7 @@ nav.tabs button[aria-current=page] svg{stroke:var(--navy)}
 /* top bands: white summary strip with big figures, not a colour block */
 .hero,.ink{background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line)}
 .hero p{opacity:1;color:var(--mute)}
-.ink .up,.up{color:var(--ok)}.ink .dn,.dn{color:var(--acc2)}
+.ink .up,.up{color:var(--ok)}.ink .dn,.dn,.ivr span.dn{color:var(--neg)}
 .day{background:var(--soft);color:var(--ink);border-radius:10px}
 .day.on{background:var(--navy);color:var(--onnavy)}
 .day.today{box-shadow:inset 0 0 0 1.5px var(--navy)}
@@ -83,7 +84,7 @@ nav.tabs button[aria-current=page] svg{stroke:var(--navy)}
 .bar .tr,.dvt,.ivpt{background:var(--soft);border-radius:3px}
 .bar .tr{height:12px}.bar .tr div{background:var(--navy);border-radius:3px}
 .dvt{height:12px}.dvt i{border-radius:2px}
-.dvt i.p{background:var(--ok)}.dvt i.n{background:var(--acc2)}
+.dvt i.p{background:var(--ok)}.dvt i.n{background:var(--neg)}
 .ivpt div{background:var(--navy)}
 .set.done .chk{background:var(--ok);border-color:var(--ok)}
 .chk{border-width:1.5px;border-radius:8px}
@@ -104,3 +105,6 @@ dialog{border-radius:14px}
 .fb .tr{background:var(--soft)}.fb .tr div{background:var(--navy)}
 .wb{background:var(--navy);color:var(--onnavy)}
 .wg{background:transparent;border:1px solid var(--line);color:var(--ink)}
+
+/* big workout name: same type as the headings */
+#wname{font-family:Inter,system-ui,sans-serif!important;font-weight:600!important;font-size:26px!important;letter-spacing:-.02em}
