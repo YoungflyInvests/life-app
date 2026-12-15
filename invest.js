@@ -434,8 +434,12 @@ function vRisk(){
   if(!D.demo&&!D.keys.td)return top+`<div class="card list"><h3>Suggestions to cut risk</h3><p class="small">Your suggestions, factor tilts and hedges all come from the risk model, which needs a year of daily prices. Add a free Twelve Data key in Setup and they show here on their own.</p><button class="p" data-iv="go" data-v="inv-setup">Open Setup</button></div></div></section>`;
   const m=getModel(b);
   if(!m.err)top=riskHead(b,m)+top0;
-  if(m.err){const msg=m.err==='nofactors'?`Waiting for price history on ${m.miss.length} factor ETF${m.miss.length>1?'s':''} (${esc(m.miss.slice(0,6).join(', '))}${m.miss.length>6?'…':''}).`:m.err==='nohist'?'Waiting for price history on your names.':m.err==='short'?'Not enough shared history yet. The model needs about a year of daily prices.':'The model could not run: '+esc(m.msg||'');
-    return top+`<div class="card list"><p>${msg}</p>${P.run?'':'<button class="p" data-iv="refresh">Load prices now</button>'}</div></div></section>`}
+  if(m.err){
+    const left=P.run&&P.total?Math.max(1,Math.ceil((P.total-P.done)*GAP.td/60000)):0;
+    const keyBad=P.errs.some(e=>/key|refused|401/i.test(e));
+    const what=m.err==='nofactors'?`It still needs a year of prices for ${m.miss.length} index fund${m.miss.length>1?'s':''} the model compares you against (${esc(m.miss.slice(0,6).join(', '))}${m.miss.length>6?'…':''}).`:m.err==='nohist'?'It still needs a year of prices for your names.':m.err==='short'?'There isn\'t a full year of shared price history yet.':'The model hit a problem: '+esc(m.msg||'');
+    const now=P.run?`Loading now${left?`, about ${left} minute${left>1?'s':''} left`:''}. Keep the app open on this screen and they appear here when it finishes.`:keyBad?'Twelve Data turned down the key in Setup. Check it there, then come back.':P.errs.length?'The last load stopped partway, often because of the free plan\'s limit of 8 requests a minute. Tap below to pick up where it left off.':'Tap below to load them. The first load takes a couple of minutes on the free plan.';
+    return top+`<div class="card list"><h3>Suggestions to cut risk</h3><p class="small" style="margin:0">Your suggestions show here once the risk model has run. ${what}</p><p class="small muted" style="margin:0">${now}</p>${P.run?'':keyBad?'<button class="p" data-iv="go" data-v="inv-setup">Open Setup</button>':'<button class="p" data-iv="refresh">Load prices now</button>'}</div></div></section>`}
   const fac=m.names.map((n,k)=>({l:n,v:m.x[k]}));
   const posC=m.pos.map((s,i)=>({s,pc:m.pc[i],wi:m.wi[i],w:m.w[i]})).sort((a,c)=>c.pc-a.pc);
   const hedges=m.names.map((n,k)=>({n,k,x:m.x[k]})).filter(h=>Math.abs(h.x)>=0.05).map(h=>{

@@ -38,5 +38,5 @@
   // After a pull on Invest, fetch fresh prices and rerun the model once the app is back.
   window.addEventListener('load',()=>{let f=null;try{f=sessionStorage.getItem(FLAG);sessionStorage.removeItem(FLAG)}catch(e){}
     if(!f||!window.Invest||!Invest.refresh)return;show(56,'spin');
-    Promise.resolve(Invest.refresh(true)).catch(()=>{}).finally(()=>{show(0);say('Prices and risk updated.')})});
+    Promise.resolve(Invest.refresh(false)).catch(()=>{}).finally(()=>{show(0);say('Prices and risk updated.')})});
 })();
