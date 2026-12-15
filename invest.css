@@ -64,3 +64,22 @@ details summary{cursor:pointer}
 .ivqa{font-size:15px;line-height:1.45}.ivqa p{margin:6px 0 0}
 .ivthink{animation:ivpulse 1.2s ease-in-out infinite}
 @keyframes ivpulse{50%{opacity:.4}}
+
+.ivflags{margin-top:2px}.ivflag{margin:0;padding:8px 10px;border-radius:10px;background:var(--bg2,rgba(127,127,127,.08));border-left:3px solid var(--acc2)}
+.ivflag.ivf-dd,.ivflag.ivf-tilt{border-left-color:#e0a100}
+.ivlearn summary,.ivlim summary{min-height:36px;display:flex;align-items:center;color:var(--acc);font-weight:600}
+.ivlearn p{margin:4px 0 0}
+.ivlims{display:grid;gap:8px;margin:8px 0}
+.ivsz{display:grid;gap:10px;margin-top:6px}
+.ivszr .row{gap:8px;align-items:center}
+.ivszr select{min-height:36px;font-size:13px;padding:4px 8px;max-width:110px}
+.ivcap{position:relative;height:8px;border-radius:4px;background:var(--line);margin:6px 0 2px}
+.ivcap i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--navy,var(--acc))}
+.ivcap i.over{background:var(--acc2)}
+.ivcap b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);margin-left:-1px}
+.ivst{display:grid;gap:12px;margin-top:6px}.ivstr{padding-bottom:10px;border-bottom:1px solid var(--line)}.ivstr:last-child{border-bottom:0;padding-bottom:0}
+.ivstr .row{gap:8px;align-items:baseline}
+.ivtl{display:grid;gap:10px;margin-top:4px}.ivtlr{display:flex;gap:10px;align-items:center}
+.ivchip.on{background:var(--navy,var(--acc));color:#fff;border-color:transparent}
+.ivth3,.ivtr3{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)!important}
+.ivsec2{margin:18px 0 0;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}

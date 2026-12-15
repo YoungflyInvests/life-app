@@ -12,14 +12,15 @@ const FACTOR_TIP={Market:'how much you move with the S&P 500',Size:'small caps b
 const LOOK=252, HL=63, REB=21, KEEP=540, FXF=1.38;
 const VIEWS=['inv-port','inv-risk','inv-events','inv-setup','inv-pos','inv-fx'];
 const FXS='USD/CAD';
+const STRESSX=['SMH','XLK'];
 const HOURS={bmo:'before the open',amc:'after the close',dmh:'during market hours'};
 
 let H={go:()=>{},render:()=>{},toast:()=>{}};
-const DEF=()=>({v:1,pos:[],cash:{CAD:0,USD:0},th:{},ev:[],keys:{fh:'',td:'',ai:''},fx:{manual:null},demo:false});
+const DEF=()=>({v:1,pos:[],cash:{CAD:0,USD:0},th:{},ev:[],keys:{fh:'',td:'',ai:''},fx:{manual:null},demo:false,risk:{cap:0.10,capTheme:0.25,dd:0.20,intent:{}}});
 const CDEF=()=>({px:{},q:{},news:{},earn:{},surp:{},prof:{},fx:null});
 let D=Object.assign(DEF(),load(LSK)||{});
 let C=Object.assign(CDEF(),load(LSC)||{});
-for(const k of ['cash','th','keys','fx'])D[k]=Object.assign(DEF()[k],D[k]||{});
+for(const k of ['cash','th','keys','fx','risk'])D[k]=Object.assign(DEF()[k],D[k]||{});
 if(!Array.isArray(D.pos))D.pos=[];if(!Array.isArray(D.ev))D.ev=[];
 let fxRange='1Y', sel=null, model=null, modelKey='', P={run:false,done:0,total:0,label:'',errs:[],note:''}, lastAuto=0, busy={};
 const test={};
@@ -240,7 +241,7 @@ async function refresh(force){
         P.label='USD/CAD rate';try{const j=await tdR('exchange_rate',{symbol:'USD/CAD'});if(+j.rate>0)C.fx={r:+j.rate,t:Date.now()}}catch(e){P.errs.push('USD/CAD: '+e.message);if(stop(e))throw e}
       }
       const secs=[...new Set(D.pos.map(p=>p.sector).filter(s=>SECT[s]))];
-      const need=[...new Set(['SPY',...ss,...factorSyms(secs),FXS])].filter(s=>force||stale(s,12*36e5));
+      const need=[...new Set(['SPY',...ss,...factorSyms(secs),...STRESSX,FXS])].filter(s=>force||stale(s,12*36e5));
       P.total=need.length;P.done=0;
       for(const s of need){P.label='Price history '+(P.done+1)+' of '+need.length+': '+s;H.render();
         try{await fetchHist(s,force)}catch(e){
@@ -282,7 +283,7 @@ function autoRefresh(){
   if(D.demo||P.run||Date.now()-lastAuto<120000||!syms().length||(!D.keys.fh&&!D.keys.td))return;
   const qOld=syms().filter(s=>!isCad(s)).some(s=>!C.q[s]||Date.now()-C.q[s].t>3*6e4)&&D.keys.fh;
   const secs=[...new Set(D.pos.map(p=>p.sector).filter(s=>SECT[s]))];
-  const hOld=D.keys.td&&[...syms(),...factorSyms(secs),FXS].some(s=>stale(s,12*36e5));
+  const hOld=D.keys.td&&[...syms(),...factorSyms(secs),...STRESSX,FXS].some(s=>stale(s,12*36e5));
   if(qOld||hOld){lastAuto=Date.now();setTimeout(()=>refresh(false),30)}
 }
 // When the phone brings the app back, pick up any price load that the pause cut off.
@@ -403,14 +404,14 @@ function recs(m,b){
     const moved=(r,skip)=>{let k=-1,d=0.05;for(let j=1;j<K;j++){const c=Math.abs(r.x[j]-base.x[j]);if(j!==skip&&c>=d){d=c;k=j}}return k};
   const shift=(r,k)=>k<1?'':`, and your ${fname(m.names[k])} tilt from ${sg(base.x[k])} to ${sg(r.x[k])}`;
   m.pos.forEach((s,i)=>{
-    const row=b.rows.find(r=>r.sym===s);if(!row||!row.sh||!row.px)return;
+    const row=b.rows.find(r=>r.sym===s);if(!row||!row.sh||!row.px||convOf(s)==='high')return;
     const abs=Math.abs(row.sh),n=abs>=2?Math.round(abs/2):abs,f=n/abs,w=m.w.slice();w[i]*=1-f;
     const r=ev(w),wf=m.w.slice();wf[i]=0;const rf=ev(wf),usd=n*row.px,cad=Math.abs(row.mv)*f;
     const own=m.w[i]**2*s2[i],fac=m.w[i]*dot(B[i],Fx);let kk=0,bv=0;B[i].forEach((v,k)=>{const c=m.w[i]*v*Fx[k];if(c>bv){bv=c;kk=k}});
     const why=own>=fac?'mostly from its own stock-specific moves':`mostly from its ${fname(m.names[kk])} exposure`;
     const short=row.sh<0,qty=Number.isInteger(n)?n:n.toFixed(2),k=moved(r);
     out.push({act:`${short?'Buy back':'Sell'} ${qty} share${n===1?'':'s'} of ${s}`,amt:`about ${money(usd)} ${row.ccy}`,cad,r,
-      why:`${s} is ${upct(Math.abs(m.w[i]),0)} of the book ${short?'as a short ':''}but ${upct(Math.max((own+fac)/tot,0),0)} of its risk, ${why}. ${f<1?'Cutting it in half':'Closing it'} takes volatility from ${upct(base.vol,0)} to ${upct(r.vol,0)}${shift(r,k)}.${f<1?` Closing it all would give ${upct(rf.vol,0)}.`:''}`});
+      why:`${s} is ${upct(Math.abs(m.w[i]),0)} of the book ${short?'as a short ':''}but ${upct(Math.max((own+fac)/tot,0),0)} of its risk, ${why}. ${f<1?'Cutting it in half':'Closing it'} ${upct(base.vol,0)===upct(r.vol,0)?`barely moves volatility (${upct(base.vol,1)} to ${upct(r.vol,1)})`:`takes volatility from ${upct(base.vol,0)} to ${upct(r.vol,0)}`}${shift(r,k)}.${f<1?` Closing it all would give ${upct(rf.vol,0)}.`:''}`});
   });
   const hedge=(k,dx,act,cad,lead)=>{const r=ev(m.w,dx),k2=k===0?moved(r):0;
     out.push({act,amt:`about ${money(cad)} CAD`,cad,r,hedge:1,why:`${lead} Taking half of it off moves volatility from ${upct(base.vol,0)} to ${upct(r.vol,0)}${k>0?` and beta from ${base.x[0].toFixed(2)} to ${r.x[0].toFixed(2)}`:shift(r,k2)}.`})};
@@ -438,17 +439,110 @@ function vRecs(m,b){
   if(!D.demo){const snap={d:m.asof||today(),top:R.top.slice(0,3).map(o=>({act:o.act,amt:o.amt,v0:R.base.vol,v1:o.r.vol}))};
     if(JSON.stringify(snap)!==JSON.stringify(C.lastRecs)){C.lastRecs=snap;saveCache()}}
   if(!R.top.length)return `<div class="card"><h3>Suggestions to cut risk</h3><p class="small muted">The model found no single trade that cuts volatility by more than half a point. Your risk is already spread out.</p></div>`;
-  return `<div class="card"><h3>Suggestions to cut risk</h3><p class="small muted">What your model suggests, ranked by risk removed per dollar traded. Ideas to weigh, not orders, and nothing here places a trade.</p>
+  const hc=b.rows.filter(r=>r.mv&&convOf(r.sym)==='high').map(r=>r.sym);
+  return `<div class="card"><h3>Suggestions to cut risk</h3><p class="small muted">Ranked by risk removed per dollar traded. Ideas to weigh, not orders, and nothing here places a trade.${hc.length?` You marked ${esc(hc.join(', '))} as high conviction, so these leave ${hc.length>1?'them':'it'} alone.`:''}</p>
    <div class="ivrecs">${R.top.map((o,j)=>`<div class="ivrec"><div class="row"><b class="grow">${j+1}. ${esc(o.act)}</b><span class="up small">−${(o.cut*100).toFixed(1)} pts</span></div>
     <div class="small muted">${esc(o.amt)} · volatility ${upct(R.base.vol,0)} → ${upct(o.r.vol,0)} · beta ${R.base.x[0].toFixed(2)} → ${o.r.x[0].toFixed(2)}</div><p class="small" style="margin:6px 0 0">${esc(o.why)}</p></div>`).join('')}</div>
    ${R.all?`<p class="small" style="margin:12px 0 0">Doing the top ${Math.min(3,R.top.length)} together: volatility ${upct(R.base.vol,0)} → ${upct(R.all.vol,0)}, beta ${R.base.x[0].toFixed(2)} → ${R.all.x[0].toFixed(2)}.</p>`:''}
    ${R.top.some(o=>o.hedge)?`<p class="small muted" style="margin:8px 0 0">Shorting an ETF needs a margin account. A TFSA can't hold shorts.</p>`:''}</div>`;
 }
 
+/* ---------- single-manager risk view: sizing, themes, stress, intended bets, drawdowns ---------- */
+const CONV={high:[1,'High'],med:[0.6,'Medium'],low:[0.3,'Low']};
+const ETFTHEME={SOXX:'Semiconductors',SMH:'Semiconductors',SOXL:'Semiconductors',XSD:'Semiconductors',SOXQ:'Semiconductors',XLK:'Technology',QQQ:'Technology',IGV:'Software'};
+const TILT=0.15;
+const isETF=s=>!!ETFTHEME[s]||/^(SPY|VOO|IVV|VTI|IWM|DIA|XL[A-Z]{1,2}|VFV\.TO|XIU\.TO|XEQT\.TO|VEQT\.TO|ZSP\.TO|XQQ\.TO)$/.test(s);
+const RK=()=>Object.assign({cap:0.10,capTheme:0.25,dd:0.20,intent:{}},D.risk||{});
+const convOf=s=>{const c=(D.th[s]||{}).conv;return CONV[c]?c:'med'};
+const capOf=s=>RK().cap*CONV[convOf(s)][0];
+function themeOf(r){const t=(D.th[r.sym]||{}).theme;return t&&String(t).trim()||r.sector||ETFTHEME[r.sym]||'No theme set'}
+const SCEN=[
+ {ref:'SPY',shock:-0.10,l:'S&P 500 falls 10%',why:'A normal correction, which happens about once a year on average.'},
+ {ref:'SMH',shock:-0.20,l:'Semis fall 20%',why:'Chip stocks have dropped this much several times in recent years, often on a spending or inventory scare.'},
+ {ref:'XLK',shock:-0.15,l:'Tech falls 15%',why:'A growth sell-off, the kind that comes when rates jump.'},
+ {ref:'IWM',shock:-0.15,l:'Small caps fall 15%',why:'Smaller companies get hit hardest when credit gets tight.'}];
+function sbeta(s,ref){
+  const a=rets(C.px[s]),b=rets(C.px[ref]);if(!a.size||!b.size)return null;
+  const ds=[...a.keys()].filter(d=>b.has(d)&&Math.abs(a.get(d))<0.6&&Math.abs(b.get(d))<0.6).sort().slice(-LOOK);if(ds.length<60)return null;
+  let ma=0,mb=0;ds.forEach(d=>{ma+=a.get(d);mb+=b.get(d)});ma/=ds.length;mb/=ds.length;let sab=0,sbb=0,saa=0;
+  ds.forEach(d=>{const x=a.get(d)-ma,y=b.get(d)-mb;sab+=x*y;sbb+=y*y;saa+=x*x});
+  return {beta:sbb?sab/sbb:0,corr:saa&&sbb?sab/Math.sqrt(saa*sbb):0,n:ds.length}}
+function pmData(b,m){
+  const rk=RK(),nav=b.nav||1,rows=b.rows.filter(r=>r.mv);
+  const size=rows.map(r=>{const w=r.mv/nav,etf=isETF(r.sym),cap=etf?rk.capTheme:capOf(r.sym);return {s:r.sym,w,cap,etf,conv:convOf(r.sym),over:Math.abs(w)>cap+1e-9}}).sort((a,c)=>Math.abs(c.w)-Math.abs(a.w));
+  // names whose daily moves are tightly linked, grouped
+  const hs=rows.filter(r=>C.px[r.sym]&&C.px[r.sym].d.length>60).map(r=>r.sym),par={};const f=x=>par[x]===x?x:(par[x]=f(par[x]));hs.forEach(x=>par[x]=x);const links=[];
+  for(let i=0;i<hs.length;i++)for(let j=i+1;j<hs.length;j++){const c=sbeta(hs[i],hs[j]);if(c&&c.corr>=0.6){links.push([hs[i],hs[j],c.corr]);par[f(hs[i])]=f(hs[j])}}
+  const gp={};hs.forEach(x=>{const k=f(x);(gp[k]=gp[k]||[]).push(x)});
+  const clusters=Object.values(gp).filter(g=>g.length>1).map(g=>{const ls=links.filter(l=>g.includes(l[0])&&g.includes(l[1]));
+    return {names:g,w:g.reduce((a,x)=>a+(rows.find(r=>r.sym===x).mv/nav),0),corr:ls.reduce((a,l)=>a+l[2],0)/(ls.length||1)}}).sort((a,c)=>c.w-a.w);
+  const inh={};clusters.forEach(c=>{const th=c.names.map(x=>themeOf(rows.find(r=>r.sym===x))).find(t=>t!=='No theme set');if(th)c.names.forEach(x=>{if(themeOf(rows.find(r=>r.sym===x))==='No theme set')inh[x]=th})});
+  const thm=r=>inh[r.sym]||themeOf(r);
+  const tm={};rows.forEach(r=>{const t=thm(r);(tm[t]=tm[t]||{t,w:0,g:0,names:[],inh:[]});tm[t].w+=r.mv/nav;tm[t].g+=Math.abs(r.mv)/nav;tm[t].names.push(r.sym);if(inh[r.sym])tm[t].inh.push(r.sym)});
+  const themes=Object.values(tm).map(t=>Object.assign(t,{over:t.t!=='No theme set'&&t.names.length>0&&Math.abs(t.w)>rk.capTheme+1e-9})).sort((a,c)=>Math.abs(c.w)-Math.abs(a.w));
+  const stress=SCEN.filter(sc=>C.px[sc.ref]&&C.px[sc.ref].d.length>60).map(sc=>{let loss=0;const by=[],miss=[];
+    rows.forEach(r=>{const bt=r.sym===sc.ref?{beta:1}:sbeta(r.sym,sc.ref);if(!bt){miss.push(r.sym);return}const l=r.mv*bt.beta*sc.shock;loss+=l;by.push({s:r.sym,l,beta:bt.beta})});
+    by.sort((a,c)=>a.l-c.l);return Object.assign({},sc,{loss,p:loss/nav,by,miss})});
+  const big=rows.filter(r=>r.mv>0).sort((a,c)=>c.mv-a.mv)[0];
+  if(big)stress.push({l:`${big.sym} falls 30% on its own`,why:'One bad quarter or a broken thesis. This is the stock-specific risk that no hedge on the market or a sector removes.',loss:-0.3*big.mv,p:-0.3*big.mv/nav,by:[{s:big.sym,l:-0.3*big.mv}],miss:[],own:1});
+  const dd=rows.map(r=>{const h=C.px[r.sym];if(!h||h.c.length<20)return null;const c=h.c.slice(-LOOK),hi=Math.max(...c),lo=Math.min(...c),px=r.px!=null?r.px:c[c.length-1];
+    const fromHi=r.sh<0?-(px/lo-1):px/hi-1;return {s:r.sym,fromHi,plp:r.plp,flag:fromHi<=-rk.dd}}).filter(Boolean).sort((a,c)=>a.fromHi-c.fromHi);
+  const tilts=m&&!m.err?m.names.map((n,k)=>({n,k,x:m.x[k],intent:!!rk.intent[n]})):[];
+  const unint=tilts.filter(t=>t.k>0&&Math.abs(t.x)>=TILT&&!t.intent);
+  const flags=[];
+  size.filter(z=>z.over).forEach(z=>flags.push({k:'size',t:z.etf?`${z.s} is ${upct(Math.abs(z.w),0)} of your book. As an ETF it gets your theme limit of ${upct(z.cap,0)}.`:`${z.s} is ${upct(Math.abs(z.w),0)} of your book. Your limit for a ${CONV[z.conv][1].toLowerCase()} conviction name is ${upct(z.cap,0)}.`}));
+  themes.filter(t=>t.over).forEach(t=>flags.push({k:'theme',t:`${t.t} is ${upct(Math.abs(t.w),0)} of your book across ${t.names.join(', ')}. Your theme limit is ${upct(rk.capTheme,0)}.`}));
+  clusters.forEach(c=>{if(c.names.some(x=>thm(rows.find(q=>q.sym===x))!==thm(rows.find(q=>q.sym===c.names[0]))))flags.push({k:'theme',t:`${c.names.join(', ')} move together (correlation ${c.corr.toFixed(2)}) but sit in different themes. Together they're ${upct(c.w,0)} of your book.`})});
+  unint.forEach(t=>flags.push({k:'tilt',t:`Your ${t.n.toLowerCase()} tilt of ${sg(t.x)} isn't marked as a bet you meant.`}));
+  dd.filter(d=>d.flag).forEach(d=>flags.push({k:'dd',t:`${d.s} is ${upct(-d.fromHi,0)} ${d.fromHi<=0?'below its 1-year high':'against you'}. Time to re-read the thesis.`}));
+  const worst=stress.filter(x=>!x.own).sort((a,c)=>a.p-c.p)[0];
+  if(worst&&worst.p<=-0.10)flags.push({k:'stress',t:`If ${worst.l.charAt(0).toLowerCase()+worst.l.slice(1)}, history says your book loses about ${upct(-worst.p,0)}.`});
+  const ORD={theme:0,stress:1,size:2,dd:3,tilt:4};flags.sort((a,c)=>ORD[a.k]-ORD[c.k]);
+  return {rk,size,themes,clusters,stress,dd,tilts,unint,flags,worst};
+}
+const learn=t=>`<details class="ivlearn small"><summary>Why a PM watches this</summary><p>${t}</p></details>`;
+function capBar(w,cap,mx){const W=Math.min(Math.abs(w)/mx,1)*100,C2=Math.min(cap/mx,1)*100;return `<div class="ivcap"><i class="${Math.abs(w)>cap+1e-9?'over':''}" style="width:${W.toFixed(1)}%"></i><b style="left:${C2.toFixed(1)}%"></b></div>`}
+function vPM(b,m){
+  const P2=pmData(b,m),rk=P2.rk;
+  const lim=`<details class="ivlim"><summary class="small">Your limits: ${upct(rk.cap,0)} a name, ${upct(rk.capTheme,0)} a theme, review at ${upct(rk.dd,0)} down. Tap to change.</summary>
+    <p class="small muted">Starting points, not rules. Pro single managers often cap a name at 5 to 10% and a theme at 20 to 30%. A personal book can run more concentrated if you know why.</p>
+    <div class="ivlims"><label class="f">Max per name (high conviction), %<input data-f="risk:cap" value="${+(rk.cap*100).toFixed(1)}" inputmode="decimal"></label>
+    <label class="f">Max per theme, %<input data-f="risk:capTheme" value="${+(rk.capTheme*100).toFixed(1)}" inputmode="decimal"></label>
+    <label class="f">Review a name when it's this far below its high, %<input data-f="risk:dd" value="${+(rk.dd*100).toFixed(1)}" inputmode="decimal"></label></div>
+    <p class="small muted" style="margin:0">Medium conviction names get 60% of the name limit, low get 30%.</p></details>`;
+  const check=`<div class="card list"><h3>Risk check</h3>
+    ${P2.flags.length?`<p class="small" style="margin:0"><b>${P2.flags.length} thing${P2.flags.length>1?'s':''} to look at.</b> These are flags to think about, not orders to sell.</p><div class="list small ivflags">${P2.flags.slice(0,5).map(f=>`<p class="ivflag ivf-${f.k}">${esc(f.t)}</p>`).join('')}${P2.flags.length>5?`<details class="ivlearn"><summary>Show ${P2.flags.length-5} more</summary>${P2.flags.slice(5).map(f=>`<p class="ivflag ivf-${f.k}">${esc(f.t)}</p>`).join('')}</details>`:''}</div>`:'<p class="small" style="margin:0">Everything is inside your limits.</p>'}
+    ${lim}${learn('A PM starts each day with a short list of what has drifted outside their own rules. The rules exist so that one name, one theme or one market move can\'t do lasting damage, and so decisions get made calmly before something breaks, not after.')}</div>`;
+  const mx=Math.max(rk.capTheme,...P2.size.map(z=>Math.abs(z.w)),...P2.themes.map(t=>Math.abs(t.w)))*1.05;
+  const sizing=`<div class="card list"><h3>Position sizing</h3><p class="small muted" style="margin:0">Set how sure you are about each name. The line on each bar is its limit.</p>
+    <div class="ivsz">${P2.size.map(z=>`<div class="ivszr"><div class="row"><b class="grow">${esc(z.s)}</b><span class="small ${z.over?'dn':'muted'}">${upct(Math.abs(z.w),1)} of ${upct(z.cap,0)}${z.etf?' (ETF)':''}</span>
+      ${z.etf?'':`<select data-f="conv:${esc(z.s)}" aria-label="Conviction for ${esc(z.s)}">${Object.keys(CONV).map(c=>`<option value="${c}"${c===z.conv?' selected':''}>${CONV[c][1]}</option>`).join('')}</select>`}</div>${capBar(z.w,z.cap,mx)}</div>`).join('')}</div>
+    ${learn('Size follows conviction and how much a name could fall. A fund sizes so that any one name going badly wrong costs a few percent, not a quarter of the book. High conviction names earn the most room. ETFs are already spread across many names, so they get the theme limit. Marking a name high also keeps it out of the trim ideas below.')}</div>`;
+  const themes=`<div class="card list"><h3>Themes</h3><p class="small muted" style="margin:0">Names grouped by sector, or by the theme you set on each name's page. A theme over its limit is one big bet.</p>
+    <div class="ivsz">${P2.themes.map(t=>`<div class="ivszr"><div class="row"><b class="grow">${esc(t.t)}</b><span class="small ${t.over?'dn':'muted'}">${upct(Math.abs(t.w),0)}${t.t==='No theme set'?'':' of '+upct(rk.capTheme,0)}</span></div>${t.t==='No theme set'?'':capBar(t.w,rk.capTheme,mx)}<div class="small muted">${esc(t.names.join(', '))}${t.inh.length?`. ${esc(t.inh.join(', '))} added because ${t.inh.length>1?'they move':'it moves'} with the rest. Set a theme on a name's page to change it.`:''}</div></div>`).join('')}</div>
+    ${P2.clusters.length?`<div class="small" style="margin-top:4px">${P2.clusters.map(c=>`<p style="margin:4px 0"><b>${esc(c.names.join(', '))}</b> move together day to day (correlation ${c.corr.toFixed(2)}), so treat them as one ${upct(c.w,0)} bet.</p>`).join('')}</div>`:''}
+    ${learn('Three stocks in the same theme often behave like one stock, so diversification on paper isn\'t real. PMs add up their exposure by theme, check which names actually move together, and cap the total. Set a name\'s theme on its page.')}</div>`;
+  const st=P2.stress,stress=st.length?`<div class="card list"><h3>Stress tests</h3><p class="small muted" style="margin:0">What your book would lose if a bad day like this happened, based on how each name has moved with that index over the past year.</p>
+    <div class="ivst">${st.map(x=>`<div class="ivstr"><div class="row"><b class="grow">${esc(x.l)}</b><span class="${x.loss<0?'dn':'up'}">${x.loss<0?'−':'+'}${money(Math.abs(x.loss))} · ${upct(Math.abs(x.p),1)}</span></div>
+      <div class="small muted">${x.by.slice(0,3).map(y=>`${esc(y.s)} ${y.l<0?'−':'+'}${money(Math.abs(y.l))}`).join(' · ')}${x.miss.length?` · no history yet for ${esc(x.miss.join(', '))}`:''}</div><p class="small" style="margin:4px 0 0">${esc(x.why)}</p></div>`).join('')}</div>
+    ${learn('Volatility describes a normal day. PMs care more about the bad days, and about whether they could live with the loss and keep their best ideas. If a scenario you think is plausible costs more than you\'d accept, that\'s the exposure to size down or hedge.')}</div>`:'';
+  const tl=P2.tilts,mk=tl[0],tilts=tl.length?`<div class="card list"><h3>Factor bets</h3><p class="small muted" style="margin:0">Tap "Meant it" on the tilts you chose on purpose. The rest are side effects of your picks.</p>
+    ${mk?`<p class="small" style="margin:0"><b>Market beta ${mk.x.toFixed(2)}.</b> When the S&P 500 moves 1%, your book tends to move about ${Math.abs(mk.x).toFixed(2)}%${mk.x<0?' the other way':''}.</p>`:''}
+    <div class="ivtl">${tl.slice(1).map(t=>{const big=Math.abs(t.x)>=TILT;return `<div class="ivtlr"><span class="grow"><b>${esc(t.n)}</b> <span class="${big&&!t.intent?'dn':'muted'}">${sg(t.x)}</span><br><span class="small muted">${t.x>0?'Gains':'Loses'} when ${esc(FACTOR_TIP[t.n]||('the '+t.n.toLowerCase()+' sector beats the market'))}</span></span>
+      <button class="ivchip${t.intent?' on':''}" data-iv="intent" data-n="${esc(t.n)}" aria-pressed="${t.intent}">${t.intent?'Meant it ✓':'Meant it'}</button></div>`}).join('')}</div>
+    ${learn('A PM wants returns from the bets they chose, not from hidden ones. If you bought chip stocks on purpose, the semis tilt is intended. A momentum tilt that came from owning recent winners usually isn\'t, and it can reverse fast. Unintended tilts above about 0.15 are the ones worth trimming or hedging.')}</div>`:'';
+  const dd=P2.dd.length?`<div class="card list"><h3>Drawdown review</h3><p class="small muted" style="margin:0">How far each name is from its 1-year high. Past your ${upct(rk.dd,0)} line, re-read the thesis on its page.</p>
+    <div class="ivtbl"><div class="ivth ivth3"><span>Name</span><span>From high</span><span>Vs cost</span></div>
+    ${P2.dd.map(d=>`<button class="ivtr ivtr3" data-iv="pos" data-s="${esc(d.s)}"><span><b>${esc(d.s)}</b>${d.flag?' <span class="small dn">review</span>':''}</span><span class="${d.fromHi<-0.005?'dn':'muted'}">${pct(d.fromHi)}</span><span class="${cl(d.plp||0)}">${d.plp!=null?pct(d.plp):'–'}</span></button>`).join('')}</div>
+    ${learn('A big drop is a signal to check whether the reason you own it still holds, not an automatic sell. PMs write down what would break each thesis before buying, so this review is quick and honest. Many also cut a loser to half size while they decide.')}</div>`:'';
+  return {html:check+sizing+themes+stress+tilts+dd,data:P2};
+}
+function vPM_safe(b,m){try{return vPM(b,m)}catch(e){return {html:`<div class="card"><p class="small">The risk check hit a problem: ${esc(e&&e.message||e)}</p></div>`,data:null}}}
+
 /* ---------- Ask AI about the suggestions and the book ---------- */
 const ASKM='claude-opus-5-5';
-const ASKSYS='You help the user understand their own stock portfolio and the risk suggestions in their personal portfolio app. The app\'s factor model regresses each holding\'s daily returns over the past year on the S&P 500 (SPY), five style spreads (size IWM minus SPY, value IWD minus IWF, momentum MTUM minus SPY, quality QUAL minus SPY, low volatility USMV minus SPY) and the holding\'s sector ETF minus SPY, with an exponentially weighted covariance. The suggestions rank trades by portfolio volatility removed per dollar traded, each one cutting a position in half. Use the numbers you are given. Do not invent prices, news, valuations or other figures you were not given, and say plainly when a question needs data you do not have. The user reads on a phone: answer in plain words and short paragraphs, under 150 words unless they ask for more, with no headings or tables. Explain the trade-offs and give your honest view, but the decision is theirs, and nothing you say places a trade.';
-const ASKCHIPS=['Why is the first suggestion on top?','What if I keep everything as it is?','Where is most of my risk coming from?'];
+const ASKSYS='You help the user understand their own stock portfolio and the risk suggestions in their personal portfolio app. The app\'s factor model regresses each holding\'s daily returns over the past year on the S&P 500 (SPY), five style spreads (size IWM minus SPY, value IWD minus IWF, momentum MTUM minus SPY, quality QUAL minus SPY, low volatility USMV minus SPY) and the holding\'s sector ETF minus SPY, with an exponentially weighted covariance. The suggestions rank trades by portfolio volatility removed per dollar traded, each one cutting a position in half. Use the numbers you are given. Do not invent prices, news, valuations or other figures you were not given, and say plainly when a question needs data you do not have. The user is a student learning how hedge fund single managers run risk: conviction-based sizing with per-name and per-theme limits, intended versus unintended factor bets, stress tests, ETF hedges and drawdown reviews. When it helps, explain the idea briefly the way a PM would. The user reads on a phone: answer in plain words and short paragraphs, under 150 words unless they ask for more, with no headings or tables. Explain the trade-offs and give your honest view, but the decision is theirs, and nothing you say places a trade.';
+const ASKCHIPS=['How would a PM size my biggest position?','Which of my bets are intended vs accidental?','How could I hedge my biggest theme?'];
 let askS={draft:'',busy:false,turns:[],msgs:[],ctx:''};
 function askCtx(){
   const b=book(),m=getModel(b),R=m&&!m.err?recs(m,b):null,L=[];
@@ -469,6 +563,15 @@ function askCtx(){
     L.push('The risk model has not finished loading today. The last suggestions, from '+C.lastRecs.d+':');
     C.lastRecs.top.forEach((o,j)=>L.push((j+1)+'. '+o.act+' ('+o.amt+'): volatility '+upct(o.v0,0)+' to '+upct(o.v1,0)+'.'))}
   else L.push('The risk model has not run yet, so there are no risk numbers or suggestions.');
+  try{const P2=pmData(b,m&&!m.err?m:null),rk=P2.rk;
+    L.push('Their own limits: '+upct(rk.cap,0)+' per high conviction name (medium 60% of that, low 30%), '+upct(rk.capTheme,0)+' per theme, review a name '+upct(rk.dd,0)+' below its 1-year high.');
+    L.push('Conviction: '+P2.size.map(z=>z.s+' '+CONV[z.conv][1].toLowerCase()).join(', ')+'.');
+    L.push('Themes: '+P2.themes.map(t=>t.t+' '+upct(t.w,0)+' ('+t.names.join(', ')+')').join('; ')+'.');
+    P2.clusters.forEach(c=>L.push('These move together (daily correlation '+c.corr.toFixed(2)+'): '+c.names.join(', ')+', '+upct(c.w,0)+' of the book combined.'));
+    if(P2.stress.length)L.push('Stress tests from one-year betas: '+P2.stress.map(x=>x.l+': book '+(x.p<0?'down':'up')+' about '+upct(Math.abs(x.p),1)).join('; ')+'.');
+    if(P2.tilts.length)L.push('Tilts they marked as intended: '+(P2.tilts.filter(t=>t.intent).map(t=>t.n).join(', ')||'none')+'.');
+    if(P2.dd.length)L.push('Distance from 1-year high: '+P2.dd.map(d=>d.s+' '+pct(d.fromHi)).join(', ')+'.');
+    if(P2.flags.length)L.push('Flags in the app\'s risk check: '+P2.flags.map(f=>f.t).join(' '));}catch(e){}
   return L.join('\n');
 }
 function askFmt(t){return esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').split(/\n{2,}/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('')}
@@ -527,7 +630,7 @@ function vRisk(){
     const now=P.run?`Loading now${left?`, about ${left} minute${left>1?'s':''} left`:''}. Keep the app open on this screen. Rough suggestions appear once the S&P 500 and your names are in, then sharpen as the rest load.`:keyBad?'Twelve Data turned down the key in Setup. Check it there, then come back.':P.errs.length?'The last load stopped partway, often because of the free plan\'s limit of 8 requests a minute. Tap below to pick up where it left off.':'Tap below to load them. The first load takes a couple of minutes on the free plan.';
     const prob=errList.length&&!P.run?`<p class="small" style="margin:0"><b>Last problem:</b> ${esc(errList[0])}${errList.length>1?` (and ${errList.length-1} more)`:''}</p>`:'';
     const lr=C.lastRecs&&C.lastRecs.top&&C.lastRecs.top.length?`<div class="list small" style="margin-top:4px"><p class="muted" style="margin:0">Your last suggestions, from ${esc(fmtMY(C.lastRecs.d))}:</p>${C.lastRecs.top.map((o,j)=>`<p style="margin:0"><b>${j+1}. ${esc(o.act)}</b> (${esc(o.amt)}): volatility ${upct(o.v0,0)} → ${upct(o.v1,0)}</p>`).join('')}</div>`:'';
-    return top+`<div class="card list"><h3>Suggestions to cut risk</h3><p class="small" style="margin:0">Your suggestions show here once the risk model has run. ${what}</p><p class="small muted" style="margin:0">${now}</p>${prob}${lr}${P.run?'':keyBad?'<button class="p" data-iv="go" data-v="inv-setup">Open Setup</button>':'<button class="p" data-iv="refresh">Load prices now</button>'}</div>${vAsk_safe()}</div></section>`}
+    return top+`<div class="card list"><h3>Suggestions to cut risk</h3><p class="small" style="margin:0">Your suggestions show here once the risk model has run. ${what}</p><p class="small muted" style="margin:0">${now}</p>${prob}${lr}${P.run?'':keyBad?'<button class="p" data-iv="go" data-v="inv-setup">Open Setup</button>':'<button class="p" data-iv="refresh">Load prices now</button>'}</div>${vPM_safe(b,null).html}${vAsk_safe()}</div></section>`}
   const fac=m.names.map((n,k)=>({l:n,v:m.x[k]}));
   const posC=m.pos.map((s,i)=>({s,pc:m.pc[i],wi:m.wi[i],w:m.w[i]})).sort((a,c)=>c.pc-a.pc);
   const hedges=m.names.map((n,k)=>({n,k,x:m.x[k]})).filter(h=>Math.abs(h.x)>=0.05).map(h=>{
@@ -542,8 +645,10 @@ function vRisk(){
    <div><span>Stock-specific risk</span><b class="ivk">${upct(m.idio,0)}</b></div><div><span>1-day 95% loss</span><b class="ivk">${money(m.var95)}</b></div></div>
    <p class="small muted" style="margin:0">${m.idio>=0.6?'Most of your risk comes from the names themselves, which is what a stock picker wants.':m.idio>=0.4?'About half your risk is stock picking and half is market and factor exposure.':'Most of your risk is market and factor exposure you could also get with ETFs.'} Model as of ${fmtD(m.asof)}.</p>
    ${m.miss&&m.miss.length?`<p class="small muted" style="margin:0">Rough for now: ${m.miss.length} of the index funds the model compares you against ${m.miss.length>1?'are':'is'} still loading (${esc(m.miss.slice(0,6).join(', '))}), so those tilts read as zero until ${m.miss.length>1?'they arrive':'it arrives'}.</p>`:''}
+   ${vPM_safe(b,m).html}
    ${safeRecs(m,b)}
    ${vAsk_safe()}
+   <h3 class="ivsec2">More detail</h3>
    <div class="card"><h3>Factor tilts</h3><p class="small muted">Portfolio exposure to each factor. Beta is the market line; the others are style and sector spreads.</p>${dvBars(fac,0.5,v=>sg(v))}
    ${big.length?`<div class="small" style="margin-top:12px">${big.map(f=>`<p style="margin:4px 0"><b>${esc(f.l)} ${sg(f.v)}</b>: you ${f.v>0?'gain':'lose'} when ${esc(FACTOR_TIP[f.l]||('the '+f.l+' sector beats the market'))}.</p>`).join('')}</div>`:''}</div>
    <div class="card"><h3>Where the risk comes from</h3><div style="margin-top:10px">${hBars([{l:'Market',v:m.grp.Market},{l:'Styles',v:m.grp.Styles},{l:'Sectors',v:m.grp.Sectors},{l:'Stock-specific',v:m.grp.Idio}],v=>upct(v,0))}</div></div>
@@ -557,8 +662,7 @@ function vRisk(){
    ${at.d.length>5?`<div class="card"><h3>Where returns came from</h3><p class="small muted">Cumulative, % of book, since ${fmtD(at.d[0])}. Uses today's holdings for the whole period.</p>
     ${lineSvg([{v:at.tot,col:'var(--ink)',w:2.5},{v:at.mkt,col:'#3a7bd5'},{v:at.sty,col:'#a06cd5'},{v:at.sec,col:'#e0a100'},{v:at.idio,col:'var(--ok)',w:2.5}],{zero:1,label:'Return attribution'})}
     <div class="ivleg small"><span><i style="background:var(--ink)"></i>Total ${pct(at.tot[last])}</span><span><i style="background:#3a7bd5"></i>Market ${pct(at.mkt[last])}</span><span><i style="background:#a06cd5"></i>Styles ${pct(at.sty[last])}</span><span><i style="background:#e0a100"></i>Sectors ${pct(at.sec[last])}</span><span><i style="background:var(--ok)"></i>Stock picking ${pct(at.idio[last])}</span></div></div>`:''}
-   ${hedges.length?`<div class="card"><h3>Hedges</h3><p class="small muted">The trade that would bring each tilt to zero. Information only.</p><div class="list small" style="margin-top:8px">${hedges.map(h=>`<div><b>${esc(h.n)} ${sg(h.x)}</b>: ${esc(h.txt)}</div>`).join('')}</div></div>`:''}
-   ${m.pairs.length?`<div class="card"><h3>Names that move together</h3><p class="small muted">After taking out market, style and sector moves. A high number means a shared theme, so size them as one bet.</p><div class="list small" style="margin-top:8px">${m.pairs.map(p=>`<div class="row"><span class="grow"><b>${esc(p[0])}</b> and <b>${esc(p[1])}</b></span><span>${p[2].toFixed(2)}</span></div>`).join('')}</div></div>`:''}
+   ${hedges.length?`<div class="card"><h3>Hedge ideas</h3><p class="small muted">How a PM takes a tilt to zero without selling names they like: short the matching ETF, or buy puts on it. Shorting needs a margin account, and a TFSA can't hold shorts. Information only.</p><div class="list small" style="margin-top:8px">${hedges.map(h=>`<div><b>${esc(h.n)} ${sg(h.x)}</b>: ${esc(h.txt)}</div>`).join('')}</div></div>`:''}
    ${m.skipped.length?`<div class="small muted">Not in the model yet (no price history): ${esc(m.skipped.join(', '))}.</div>`:''}
    <details class="card small"><summary><b>How this is calculated</b></summary>
    <p>Each name is regressed on the last 252 days of daily returns against Market (SPY), Size (IWM minus SPY), Value (IWD minus IWF), Momentum (MTUM minus SPY), Quality (QUAL minus SPY), Low vol (USMV minus SPY) and its own sector ETF minus SPY. Semiconductors use SMH.</p>
@@ -599,6 +703,8 @@ function vPos(){
     <label class="f">Thesis<textarea data-f="th:thesis" placeholder="Why you own it, in a few lines">${esc(th.thesis)}</textarea></label>
     <label class="f">What would prove it right<textarea data-f="th:right" placeholder="Signals, numbers or events you expect">${esc(th.right)}</textarea></label>
     <label class="f">What would break it<textarea data-f="th:wrong" placeholder="What would make you sell">${esc(th.wrong)}</textarea></label>
+    <label class="f">Theme, for grouping on Risk<input data-f="th:theme" value="${esc(th.theme||'')}" placeholder="e.g. AI chips, defense, or leave empty to use the sector"></label>
+    <label class="f">Conviction<select data-f="conv:${esc(sel)}">${Object.keys(CONV).map(c=>`<option value="${c}"${c===convOf(sel)?' selected':''}>${CONV[c][1]}</option>`).join('')}</select></label>
     <label class="f">Words to watch in the news, comma separated<input data-f="th:kw" value="${esc(th.kw)}" placeholder="e.g. guidance, hyperscaler, tariff"></label>
     <div><div class="small muted" style="font-weight:600;margin-bottom:6px">Thesis log</div>
      <div class="row"><input id="ivnote" class="grow" placeholder="What changed, e.g. after earnings" style="flex:1"><button class="g" data-iv="addnote">Add</button></div>
@@ -792,6 +898,7 @@ document.addEventListener('click',e=>{
   else if(k==='rmev'){D.ev=D.ev.filter(x=>x.id!==b.dataset.id);save();H.render()}
   else if(k==='news')loadNews(sel,true);
   else if(k==='earnall')loadEarnAll(true);
+  else if(k==='intent'){D.risk=RK();D.risk.intent=Object.assign({},D.risk.intent);D.risk.intent[b.dataset.n]=!D.risk.intent[b.dataset.n];save();H.render()}
   else if(k==='ask')askApi();
   else if(k==='askc')askClaude();
   else if(k==='askq'){const q=ASKCHIPS[+b.dataset.i]||'';D.keys.ai?askApi(q):askClaude(q)}
@@ -805,13 +912,15 @@ function onField(t){
   else if(f.startsWith('cash:'))D.cash[f.slice(5)]=num(v)||0;
   else if(f.startsWith('key:')){const w=f.slice(4);D.keys[w]=v.trim();delete test[w];lastAuto=0;P.note='';const b=document.querySelector('[data-iv=test][data-w='+w+']');if(b)b.disabled=!D.keys[w]}
   else if(f==='fx')D.fx.manual=num(v);
+  else if(f.startsWith('risk:')){const n=num(v);D.risk=RK();if(n!=null&&n>0&&n<=100)D.risk[f.slice(5)]=n/100}
+  else if(f.startsWith('conv:')){thOf(f.slice(5)).conv=v;modelKey='';if(t.tagName==='SELECT')setTimeout(()=>{if(document.activeElement)document.activeElement.blur();H.render()},0)}
   else if(f==='mp'&&sel){const p=D.pos.find(x=>x.sym===sel);if(p){p.mp=num(v);modelKey=''}}
   else if(f.startsWith('th:')&&sel)thOf(sel)[f.slice(3)]=v;
   saveSoon();
 }
 document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.f)onField(e.target);if(e.target.id==='ivask')askS.draft=e.target.value});
 document.addEventListener('mousedown',e=>{if(e.target.closest&&e.target.closest('[data-askbtn]'))e.preventDefault()});
-document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.f)return;onField(t);
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.f)return;onField(t);if(t.dataset.f.startsWith('risk:')){save();t.blur();H.render()}
   if(t.dataset.f==='p:sym'){const p=D.pos.find(x=>x.id===t.closest('.ivpe').dataset.id);if(p){const s=t.closest('.ivpe').querySelector('[data-f="p:ccy"]');if(s)s.value=p.ccy}}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id!=='fxcad'&&t.id!=='fxusd')return;const h=C.px[FXS],r=(D.demo&&h?h.c[h.c.length-1]:C.fx&&C.fx.r>0?C.fx.r:h&&h.c.length?h.c[h.c.length-1]:null)||fxRate()||FXF;
   const v=parseFloat(String(t.value).replace(/[^0-9.]/g,''));const o=document.getElementById(t.id==='fxcad'?'fxusd':'fxcad');if(!o)return;
@@ -826,8 +935,8 @@ window.Invest={
   sub(v){const c=v==='inv-pos'?'inv-port':v;return [['inv-risk','Risk'],['inv-port','Positions'],['inv-fx','CAD/USD'],['inv-events','Events'],['inv-setup','Setup']].map(([k,l])=>[k,l,k===c])},
   html(v){try{if(v!=='inv-setup')autoRefresh();return v==='inv-risk'?vRisk():v==='inv-events'?vEvents():v==='inv-setup'?vSetup():v==='inv-fx'?vFx():v==='inv-pos'&&sel?vPos():vPort()}
     catch(e){return `<section class="band"><div class="wrap"><p>Something went wrong showing this page: ${esc(e&&e.message||e)}</p></div></section>`}},
-  exportData(){return {v:1,pos:D.demo?[]:D.pos,cash:D.demo?{CAD:0,USD:0}:D.cash,th:D.th,ev:D.ev,fx:{manual:D.fx.manual||null}}},
-  importData(o){if(!o||typeof o!=='object')return;const keys=D.keys;D=Object.assign(DEF(),{pos:Array.isArray(o.pos)?o.pos:[],cash:Object.assign({CAD:0,USD:0},o.cash||{}),th:o.th||{},ev:Array.isArray(o.ev)?o.ev:[],fx:Object.assign({manual:null},o.fx||{}),keys});save();modelKey='';lastAuto=0},
-  _test:{askCtx,get askS(){return askS},recs,fast(){GAP={td:0,fh:0,wait:10}},refresh,importRows,parseCSV,runModel,book,ols,icsFile,get D(){return D},get C(){return C},demo,setSel(s){sel=s}}
+  exportData(){return {v:1,pos:D.demo?[]:D.pos,cash:D.demo?{CAD:0,USD:0}:D.cash,th:D.th,ev:D.ev,fx:{manual:D.fx.manual||null},risk:RK()}},
+  importData(o){if(!o||typeof o!=='object')return;const keys=D.keys;D=Object.assign(DEF(),{pos:Array.isArray(o.pos)?o.pos:[],cash:Object.assign({CAD:0,USD:0},o.cash||{}),th:o.th||{},ev:Array.isArray(o.ev)?o.ev:[],fx:Object.assign({manual:null},o.fx||{}),risk:Object.assign(RK(),o.risk||{}),keys});save();modelKey='';lastAuto=0},
+  _test:{pmData,askCtx,get askS(){return askS},recs,fast(){GAP={td:0,fh:0,wait:10}},refresh,importRows,parseCSV,runModel,book,ols,icsFile,get D(){return D},get C(){return C},demo,setSel(s){sel=s}}
 };
 })();
