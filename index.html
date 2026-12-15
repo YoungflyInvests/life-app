@@ -162,6 +162,10 @@ dialog .in{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 .sub{gap:6px;padding:12px max(4vw,12px) 2px;scroll-padding-inline:12px}
 .sub button{padding:6px 13px;font-size:14px;min-height:38px}
 @media(max-width:430px){
+ .sec{grid-template-columns:1fr 1fr}
+ .row.bk{display:grid;grid-template-columns:1fr 1fr}
+ .row.bk .g{width:100%}
+ .row.bk #cpm{grid-column:1/-1}
  .band{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px}
  header.top{padding-left:16px;padding-right:8px}
  .sub{padding-left:16px;padding-right:16px}
@@ -666,7 +670,7 @@ function settings(){
   <label class="f">Plan sessions per week<input id="pw" inputmode="numeric" value="${esc(perWeek())}"></label>
   <label class="f">Rest timer for exercises without their own rest (seconds)<input id="rst" inputmode="numeric" value="${esc(S.settings.rest??90)}"></label>
   <div class="small muted">Your log is saved on this phone only. Export a backup now and then, and import it if you switch phones.</div>
-  <div class="row"><button class="g" data-sa="export">Export backup</button><button class="g" data-sa="import">Import backup</button><span class="small muted" id="cpm"></span></div><input type="file" id="impf" accept="application/json,.json" hidden></div>
+  <div class="row bk"><button class="g" data-sa="export">Export backup</button><button class="g" data-sa="import">Import backup</button><span class="small muted" id="cpm"></span></div><input type="file" id="impf" accept="application/json,.json" hidden></div>
   <button class="p" data-sa="close">Done</button>`};
   paint();openDlg();
   dlgIn.oninput=e=>{const v=parseInt(e.target.value);if(e.target.id==='rst'&&v>=0&&v<=900)setDoc('settings',Object.assign({},S.settings,{rest:v}));if(e.target.id==='pw'&&v>=1&&v<=7)setDoc('settings',Object.assign({},S.settings,{perWeek:v}))};
