@@ -166,7 +166,7 @@ function runModel(bk){
   pairs.sort((p,q)=>Math.abs(q[2])-Math.abs(p[2]));
   const per={};pos.forEach((r,i)=>per[r.sym]={b:cur[i].b,beta:cur[i].b[0],spec:Math.sqrt(s2a[i]),pc:pc[i],wi:wi[i],ok:cur[i].ok,sector:r.sector});
   return {names:fac.names,x,fc,pc,wi,grp,vol,fvol:Math.sqrt(Math.max(fvar,0)),svol:Math.sqrt(spec),idio:tot?spec/tot:0,
-    var95:1.645*vol/Math.sqrt(252)*bk.nav,pos:pos.map(r=>r.sym),w,at,pairs:pairs.filter(p=>Math.abs(p[2])>=0.25).slice(0,5),per,skipped,asof:fac.dates[T-1],days:T};
+    var95:1.645*vol/Math.sqrt(252)*bk.nav,pos:pos.map(r=>r.sym),w,at,Fm,pairs:pairs.filter(p=>Math.abs(p[2])>=0.25).slice(0,5),per,skipped,asof:fac.dates[T-1],days:T};
 }
 function getModel(bk){
   const key=JSON.stringify([D.pos.map(p=>[p.sym,p.sh,p.ccy,p.sector]),D.cash,fxRate(),Object.keys(C.px).map(s=>C.px[s].t),Object.keys(C.q).length]);
@@ -379,6 +379,53 @@ function riskHead(b,m){
    <div class="stat"><b>${upct(net,0)}</b><span>Net</span></div><div class="stat"><b>${upct(gross,0)}</b><span>Gross</span></div></div>
    <p class="small muted2" style="margin:12px 0 0">${b.rows.length} name${b.rows.length===1?'':'s'}${ns?`, ${ns} short`:''} · ${money(b.nav)} CAD${b.fxOk?'':' (USD/CAD placeholder)'}</p></div></section>`;
 }
+/* ---------- suggestions: trades that cut risk, ranked by volatility removed per $1,000 traded ---------- */
+const SNAME={'Semiconductors':'semis','Technology':'tech','Communication Services':'communications','Consumer Discretionary':'consumer','Consumer Staples':'staples','Industrials':'industrials','Financials':'financials','Health Care':'health care','Energy':'energy','Materials':'materials','Utilities':'utilities','Real Estate':'real estate'};
+const fname=n=>n==='Market'?'market':SNAME[n]||n.toLowerCase();
+function recs(m,b){
+  const K=m.names.length,B=m.pos.map(s=>m.per[s].b),s2=m.pos.map(s=>m.per[s].spec**2),nav=b.nav;
+  const ev=(w,dx)=>{const x=new Array(K).fill(0);w.forEach((v,i)=>B[i].forEach((bb,k)=>x[k]+=v*bb));if(dx)dx.forEach((v,k)=>x[k]+=v);
+    return {vol:Math.sqrt(Math.max(dot(x,mv(m.Fm,x))+w.reduce((a,v,i)=>a+v*v*s2[i],0),0)),x}};
+  const base=ev(m.w),Fx=mv(m.Fm,base.x),tot=base.vol**2,out=[];
+    const moved=(r,skip)=>{let k=-1,d=0.05;for(let j=1;j<K;j++){const c=Math.abs(r.x[j]-base.x[j]);if(j!==skip&&c>=d){d=c;k=j}}return k};
+  const shift=(r,k)=>k<1?'':`, and your ${fname(m.names[k])} tilt from ${sg(base.x[k])} to ${sg(r.x[k])}`;
+  m.pos.forEach((s,i)=>{
+    const row=b.rows.find(r=>r.sym===s);if(!row||!row.sh||!row.px)return;
+    const abs=Math.abs(row.sh),n=abs>=2?Math.round(abs/2):abs,f=n/abs,w=m.w.slice();w[i]*=1-f;
+    const r=ev(w),wf=m.w.slice();wf[i]=0;const rf=ev(wf),usd=n*row.px,cad=Math.abs(row.mv)*f;
+    const own=m.w[i]**2*s2[i],fac=m.w[i]*dot(B[i],Fx);let kk=0,bv=0;B[i].forEach((v,k)=>{const c=m.w[i]*v*Fx[k];if(c>bv){bv=c;kk=k}});
+    const why=own>=fac?'mostly from its own stock-specific moves':`mostly from its ${fname(m.names[kk])} exposure`;
+    const short=row.sh<0,qty=Number.isInteger(n)?n:n.toFixed(2),k=moved(r);
+    out.push({act:`${short?'Buy back':'Sell'} ${qty} share${n===1?'':'s'} of ${s}`,amt:`about ${money(usd)} ${row.ccy}`,cad,r,
+      why:`${s} is ${upct(Math.abs(m.w[i]),0)} of the book ${short?'as a short ':''}but ${upct(Math.max((own+fac)/tot,0),0)} of its risk, ${why}. ${f<1?'Cutting it in half':'Closing it'} takes volatility from ${upct(base.vol,0)} to ${upct(r.vol,0)}${shift(r,k)}.${f<1?` Closing it all would give ${upct(rf.vol,0)}.`:''}`});
+  });
+  const hedge=(k,dx,act,cad,lead)=>{const r=ev(m.w,dx),k2=k===0?moved(r):0;
+    out.push({act,amt:`about ${money(cad)} CAD`,cad,r,hedge:1,why:`${lead} Taking half of it off moves volatility from ${upct(base.vol,0)} to ${upct(r.vol,0)}${k>0?` and beta from ${base.x[0].toFixed(2)} to ${r.x[0].toFixed(2)}`:shift(r,k2)}.`})};
+  const x0=base.x[0];
+  if(Math.abs(x0)>=0.15){const dx=new Array(K).fill(0);dx[0]=-x0/2;const c=Math.abs(x0/2)*nav;
+    hedge(0,dx,`${x0>0?'Short':'Buy'} SPY`,c,`Your book moves about ${x0.toFixed(2)} times the S&P 500, so a market drop hits all of it at once.`)}
+  for(let k=6;k<K;k++){const xk=base.x[k];if(Math.abs(xk)<0.15)continue;const etf=SECT[m.names[k]];if(!etf)continue;
+    const dx=new Array(K).fill(0);dx[k]=-xk/2;dx[0]=-xk/2;const c=Math.abs(xk/2)*nav;
+    hedge(k,dx,`${xk>0?'Short':'Buy'} ${etf}`,c,`Your ${fname(m.names[k])} tilt is ${sg(xk)}, so a bad month for that sector hurts you more than a bad month for the market.`)}
+  for(let k=1;k<6;k++){const xk=base.x[k];if(Math.abs(xk)<0.3)continue;const st=STY[k-1],dx=new Array(K).fill(0);dx[k]=-xk/2;const c=Math.abs(xk/2)*nav;
+    hedge(k,dx,xk>0?`Sell ${st[1]}, buy ${st[2]}`:`Buy ${st[1]}, sell ${st[2]}`,c*2,`Your ${st[0].toLowerCase()} tilt is ${sg(xk)}, a bet on ${st[1]} ${xk>0?'beating':'lagging'} ${st[2]}.`)}
+  out.forEach(o=>{o.cut=base.vol-o.r.vol;o.eff=o.cad?o.cut/(o.cad/1000):0});
+  const top=out.filter(o=>o.cut>=0.005).sort((a,c)=>c.eff-a.eff).slice(0,5);
+  let all=null;if(top.length>1){const w=m.w.slice(),dx=new Array(K).fill(0);
+    top.slice(0,3).forEach(o=>{if(o.hedge)o.r.x.forEach((v,k)=>dx[k]+=v-base.x[k])});
+    top.slice(0,3).forEach(o=>{if(!o.hedge){const i=m.pos.findIndex(s=>o.act.endsWith(' '+s));if(i>=0){const row=b.rows.find(r=>r.sym===m.pos[i]);const abs=Math.abs(row.sh),n=abs>=2?Math.round(abs/2):abs;w[i]*=1-n/abs}}});
+    all=ev(w,dx)}
+  return {base,top,all};
+}
+function vRecs(m,b){
+  const R=recs(m,b);
+  if(!R.top.length)return `<div class="card"><h3>Suggestions to cut risk</h3><p class="small muted">The model found no single trade that cuts volatility by more than half a point. Your risk is already spread out.</p></div>`;
+  return `<div class="card"><h3>Suggestions to cut risk</h3><p class="small muted">What your model suggests, ranked by risk removed per dollar traded. Ideas to weigh, not orders, and nothing here places a trade.</p>
+   <div class="ivrecs">${R.top.map((o,j)=>`<div class="ivrec"><div class="row"><b class="grow">${j+1}. ${esc(o.act)}</b><span class="up small">−${(o.cut*100).toFixed(1)} pts</span></div>
+    <div class="small muted">${esc(o.amt)} · volatility ${upct(R.base.vol,0)} → ${upct(o.r.vol,0)} · beta ${R.base.x[0].toFixed(2)} → ${o.r.x[0].toFixed(2)}</div><p class="small" style="margin:6px 0 0">${esc(o.why)}</p></div>`).join('')}</div>
+   ${R.all?`<p class="small" style="margin:12px 0 0">Doing the top ${Math.min(3,R.top.length)} together: volatility ${upct(R.base.vol,0)} → ${upct(R.all.vol,0)}, beta ${R.base.x[0].toFixed(2)} → ${R.all.x[0].toFixed(2)}.</p>`:''}
+   ${R.top.some(o=>o.hedge)?`<p class="small muted" style="margin:8px 0 0">Shorting an ETF needs a margin account. A TFSA can't hold shorts.</p>`:''}</div>`;
+}
 function vRisk(){
   if(!D.pos.length)return vEmpty();
   const b=book();
@@ -402,6 +449,7 @@ function vRisk(){
    <div class="kv"><div><span>Volatility, yearly</span><b class="ivk">${upct(m.vol)}</b></div><div><span>Beta to S&P 500</span><b class="ivk">${m.x[0].toFixed(2)}</b></div>
    <div><span>Stock-specific risk</span><b class="ivk">${upct(m.idio,0)}</b></div><div><span>1-day 95% loss</span><b class="ivk">${money(m.var95)}</b></div></div>
    <p class="small muted" style="margin:0">${m.idio>=0.6?'Most of your risk comes from the names themselves, which is what a stock picker wants.':m.idio>=0.4?'About half your risk is stock picking and half is market and factor exposure.':'Most of your risk is market and factor exposure you could also get with ETFs.'} Model as of ${fmtD(m.asof)}.</p>
+   ${vRecs(m,b)}
    <div class="card"><h3>Factor tilts</h3><p class="small muted">Portfolio exposure to each factor. Beta is the market line; the others are style and sector spreads.</p>${dvBars(fac,0.5,v=>sg(v))}
    ${big.length?`<div class="small" style="margin-top:12px">${big.map(f=>`<p style="margin:4px 0"><b>${esc(f.l)} ${sg(f.v)}</b>: you ${f.v>0?'gain':'lose'} when ${esc(FACTOR_TIP[f.l]||('the '+f.l+' sector beats the market'))}.</p>`).join('')}</div>`:''}</div>
    <div class="card"><h3>Where the risk comes from</h3><div style="margin-top:10px">${hBars([{l:'Market',v:m.grp.Market},{l:'Styles',v:m.grp.Styles},{l:'Sectors',v:m.grp.Sectors},{l:'Stock-specific',v:m.grp.Idio}],v=>upct(v,0))}</div></div>
@@ -642,6 +690,6 @@ window.Invest={
     catch(e){return `<section class="band"><div class="wrap"><p>Something went wrong showing this page: ${esc(e&&e.message||e)}</p></div></section>`}},
   exportData(){return {v:1,pos:D.demo?[]:D.pos,cash:D.demo?{CAD:0,USD:0}:D.cash,th:D.th,ev:D.ev,fx:{manual:D.fx.manual||null}}},
   importData(o){if(!o||typeof o!=='object')return;const keys=D.keys;D=Object.assign(DEF(),{pos:Array.isArray(o.pos)?o.pos:[],cash:Object.assign({CAD:0,USD:0},o.cash||{}),th:o.th||{},ev:Array.isArray(o.ev)?o.ev:[],fx:Object.assign({manual:null},o.fx||{}),keys});save();modelKey='';lastAuto=0},
-  _test:{fast(){GAP={td:0,fh:0,wait:10}},refresh,importRows,parseCSV,runModel,book,ols,icsFile,get D(){return D},get C(){return C},demo,setSel(s){sel=s}}
+  _test:{recs,fast(){GAP={td:0,fh:0,wait:10}},refresh,importRows,parseCSV,runModel,book,ols,icsFile,get D(){return D},get C(){return C},demo,setSel(s){sel=s}}
 };
 })();

@@ -51,3 +51,7 @@ details summary{cursor:pointer}
  .dvr{grid-template-columns:78px minmax(0,1fr) 48px}
  .ivth,.ivtr{font-size:13px;gap:6px}
 }
+.ivrecs{margin-top:8px}
+.ivrec{padding:12px 0;border-bottom:1px solid var(--line)}
+.ivrec:last-child{border-bottom:0}
+.ivrec .row{gap:8px;align-items:baseline}
