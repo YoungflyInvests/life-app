@@ -4,12 +4,14 @@
 (function(){
 'use strict';
 const LSK='lifeapp.habits.v1';
-const STARTERS=['Sleep 7 hours','7k steps','Bible 15 minutes','Read 1 earnings call or transcript'];
+const STARTERS=['Sleep 7 hours','7k steps','Bible 15 minutes','Read 1 earnings call or transcript','No caffeine'];
+// habits you keep by not doing something: every day counts unless you log a slip
+const QUIT=new Set(['No caffeine']);
 const DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun']; // index 0 = Monday
 const BACK=120; // how many days back you can tick
 
 let H={go:()=>{},render:()=>{},toast:()=>{},gym:null};
-const DEF=()=>({v:1,list:[],log:{},offered:false});
+const DEF=()=>({v:1,list:[],log:{},offered:false,qAdded:false});
 let D=Object.assign(DEF(),load()||{});
 if(!Array.isArray(D.list))D.list=[];if(!D.log||typeof D.log!=='object')D.log={};
 let sel=null, month=null, filt='all';
@@ -26,13 +28,17 @@ const dow=s=>(pd(s).getDay()+6)%7;
 const nid=()=>'h'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const active=()=>D.list;
 const sched=(h,s)=>!h.days||!h.days.length||h.days.includes(dow(s));
-const done=(h,s)=>!!(D.log[s]&&D.log[s][h.id]);
+const isQ=h=>h.kind==='quit';
+const slip=(h,s)=>!!(D.log[s]&&D.log[s][h.id]==='x');
+const done=(h,s)=>isQ(h)?(s>=since(h)&&s<=today()&&!slip(h,s)):!!(D.log[s]&&D.log[s][h.id]);
+// "No caffeine" -> "without caffeine"
+const qWord=h=>/^no\s+/i.test(h.name)?'without '+h.name.replace(/^no\s+/i,''):h.name;
 // first day a habit counts from: the day it was added, or an earlier day you ticked
-function since(h){let f=h.created||today();for(const k in D.log)if(k<f&&D.log[k][h.id])f=k;return f}
+function since(h){if(isQ(h))return h.start||h.created||today();let f=h.created||today();for(const k in D.log)if(k<f&&D.log[k][h.id])f=k;return f}
 
 /* ---------- streaks and rates ---------- */
 // Current streak in scheduled days. Today only adds once ticked; an unticked today doesn't break it.
-function streak(h,end){end=end||today();let n=0,s=end,first=since(h);
+function streak(h,end){end=end||today();if(isQ(h)&&slip(h,end))return 0;let n=0,s=end,first=since(h);
   if(sched(h,s)&&done(h,s))n++;
   s=add(s,-1);
   for(let i=0;i<3700&&s>=first;i++,s=add(s,-1)){if(!sched(h,s))continue;if(done(h,s))n++;else break}
@@ -57,6 +63,7 @@ function gym(){try{return H.gym?H.gym():null}catch(e){return null}}
 
 /* ---------- views ---------- */
 const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const XMARK='<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 const FLAME='<svg class="hbf" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3.2 5 5.4 5 10a5 5 0 0 1-10 0c0-2.3 1.2-3.9 2.4-5 .2 1.6.9 2.6 1.9 3.1C11 8.6 11.3 5.6 12 3z"/></svg>';
 
 function hero(){
@@ -78,11 +85,15 @@ function vToday(){
   const row=h=>{const d=done(h,sel),st=streak(h,isT?null:sel);
     const dots=[...Array(7)].map((_,i)=>{const s=add(sel,i-6);const cls=s<since(h)?'pre':!sched(h,s)?'off':done(h,s)?'on':s===t?'':'miss';return `<i class="${cls}" title="${s}"></i>`}).join('');
     return `<div class="hbrow${d?' done':''}"><div class="grow"><b>${esc(h.name)}</b><div class="hbmeta">${st?FLAME+'<span>'+st+' '+dayWord(st)+'</span>':'<span class="muted">No streak yet</span>'}<span class="hbdots" aria-hidden="true">${dots}</span></div></div>
-    <button class="chk hbchk" data-hb="tick" data-id="${esc(h.id)}" aria-pressed="${d}" aria-label="${esc(h.name)}: ${d?'done, tap to undo':'mark done'}">${CHECK}</button></div>`};
+    ${isQ(h)?`<button class="chk hbchk${slip(h,sel)?' slip':''}" data-hb="tick" data-id="${esc(h.id)}" aria-pressed="${d}" aria-label="${esc(h.name)}: ${slip(h,sel)?'slip logged, tap to undo':'counts automatically, tap if you slipped'}">${slip(h,sel)?XMARK:CHECK}</button>`:`<button class="chk hbchk" data-hb="tick" data-id="${esc(h.id)}" aria-pressed="${d}" aria-label="${esc(h.name)}: ${d?'done, tap to undo':'mark done'}">${CHECK}</button>`}</div>`};
   const g=gym();
   const gymRow=g?(()=>{const tr=g.days.has(sel);const dots=[...Array(7)].map((_,i)=>{const s=add(sel,i-6);return `<i class="${g.days.has(s)?'on':'off'}"></i>`}).join('');
     return `<button class="hbrow hbgym" data-go="gym-log"><div class="grow"><b>Gym</b><div class="hbmeta"><span>${g.week} of ${g.per} plan sessions this week</span><span class="hbdots" aria-hidden="true">${dots}</span></div></div><span class="hbauto${tr?' on':''}">${tr?CHECK:''}</span></button>`})():'';
-  return hero()+`<section class="band"><div class="wrap list">
+  const quit=active().filter(isQ).map(h=>{const n=streak(h),sl=slip(h,t);
+    return `<div class="hbquit${sl?' slip':''}"><div class="hbqn"><b>${n}</b><span>${dayWord(n)} ${esc(qWord(h))}</span></div>
+    <div class="muted small">${sl?'Logged today. Your count starts again tomorrow.':'Counting today. Best run: '+Math.max(best(h),n)+' '+dayWord(Math.max(best(h),n))+'.'}</div>
+    <button class="${sl?'g':'g hbslip'}" data-hb="tick" data-id="${esc(h.id)}" data-s="${t}">${sl?'Undo, I didn\'t slip':'I slipped today'}</button></div>`}).join('');
+  return hero()+`<section class="band"><div class="wrap list">${quit}
   <div class="row fnav"><button class="wg" data-hb="day" data-d="-1" aria-label="Previous day" ${sel<=add(t,-BACK)?'disabled':''}>‹</button><b class="grow" style="text-align:center">${lbl}</b><button class="wg" data-hb="day" data-d="1" aria-label="Next day" ${isT?'disabled':''}>›</button></div>
   ${isT?'':`<p class="muted small" style="margin:0">You're filling in ${esc(lbl.toLowerCase()==='yesterday'?'yesterday':lbl)}. <button class="t" data-hb="totoday" style="min-height:0;padding:0;color:var(--navy)">Back to today</button></p>`}
   <div class="hblist">${on.map(row).join('')||'<p class="muted">Nothing scheduled on this day.</p>'}</div>
@@ -93,9 +104,9 @@ function vToday(){
 }
 
 function starter(){
-  return `<div class="empty hbempty">${CHECK.replace('<svg','<svg class="hbbig"')}<p style="margin:0 0 6px"><b>No habits yet.</b></p><p class="muted" style="margin:0 0 14px">Add your four back, or make your own. You can rename, schedule or remove any of them later.</p>
+  return `<div class="empty hbempty">${CHECK.replace('<svg','<svg class="hbbig"')}<p style="margin:0 0 6px"><b>No habits yet.</b></p><p class="muted" style="margin:0 0 14px">Add your ${STARTERS.length} back, or make your own. You can rename, schedule or remove any of them later.</p>
   <div class="hbst">${STARTERS.map(n=>`<span>${esc(n)}</span>`).join('')}</div>
-  <div class="row" style="justify-content:center;margin-top:14px"><button class="p" data-hb="starters">Add these four</button><button class="g" data-hb="go" data-v="hab-edit">Make my own</button></div></div>`;
+  <div class="row" style="justify-content:center;margin-top:14px"><button class="p" data-hb="starters">Add these ${STARTERS.length}</button><button class="g" data-hb="go" data-v="hab-edit">Make my own</button></div></div>`;
 }
 
 function vHistory(){
@@ -126,7 +137,7 @@ function vEdit(){
   const row=(h,i)=>`<div class="hbed"><div class="row" style="flex-wrap:nowrap"><input data-hf="name" data-id="${esc(h.id)}" value="${esc(h.name)}" maxlength="60" aria-label="Habit name">
     <button class="x" data-hb="up" data-id="${esc(h.id)}" aria-label="Move up" ${i?'':'disabled'}>↑</button><button class="x" data-hb="down" data-id="${esc(h.id)}" aria-label="Move down" ${i<n-1?'':'disabled'}>↓</button><button class="x" data-hb="rm" data-id="${esc(h.id)}" aria-label="Remove ${esc(h.name)}">×</button></div>
     <div class="hbdays" role="group" aria-label="Days for ${esc(h.name)}">${DOW.map((d,k)=>`<button class="chip${sched1(h,k)?' on':''}" data-hb="dow" data-id="${esc(h.id)}" data-k="${k}" aria-pressed="${sched1(h,k)}">${d}</button>`).join('')}</div>
-    <div class="muted small">${schedTxt(h)} · started ${pd(since(h)).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</div></div>`;
+    ${isQ(h)?`<label class="f hbstart">Counts every day unless you log a slip. Last slip or start date<input type="date" data-hf="start" data-id="${esc(h.id)}" value="${esc(since(h))}" max="${today()}"></label>`:`<div class="muted small">${schedTxt(h)} · started ${pd(since(h)).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</div>`}</div>`;
   const missing=STARTERS.filter(s=>!active().some(h=>h.name.toLowerCase()===s.toLowerCase()));
   return `<section class="band"><div class="wrap list"><h1>Your habits</h1>
   <p class="muted" style="margin:0">Rename a habit by typing over it. Tap days to set when it counts; days left off don't break a streak.</p>
@@ -139,12 +150,14 @@ const sched1=(h,k)=>!h.days||!h.days.length||h.days.includes(k);
 
 /* ---------- actions ---------- */
 function newHabit(name){name=String(name||'').trim().slice(0,60);if(!name)return null;
-  const h={id:nid(),name,days:null,created:today()};D.list.push(h);return h}
+  const h={id:nid(),name,days:null,created:today()};if(QUIT.has(name))h.kind='quit';D.list.push(h);return h}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-hb]');if(!b)return;const k=b.dataset.hb,id=b.dataset.id;
   const h=id&&D.list.find(x=>x.id===id);
-  if(k==='tick'&&h){const s=sel||today();D.log[s]=D.log[s]||{};if(D.log[s][id])delete D.log[s][id];else D.log[s][id]=1;if(!Object.keys(D.log[s]).length)delete D.log[s];
-    save();const was=!!(D.log[s]&&D.log[s][id]);H.render();
+  if(k==='tick'&&h){const s=b.dataset.s||sel||today();D.log[s]=D.log[s]||{};if(D.log[s][id])delete D.log[s][id];else D.log[s][id]=isQ(h)?'x':1;if(!Object.keys(D.log[s]).length)delete D.log[s];
+    save();H.render();
+    if(isQ(h)){if(slip(h,s))H.toast('Slip logged for '+(s===today()?'today':s)+'.',()=>{if(D.log[s]){delete D.log[s][id];if(!Object.keys(D.log[s]).length)delete D.log[s]}save();H.render()});return}
+    const was=!!(D.log[s]&&D.log[s][id]);
     if(was){const n=streak(h,s===today()?null:s);if(n>=3&&[3,5,7,10,14,21,30,50,75,100,150,200,365].includes(n))H.toast(h.name+': '+n+' days in a row.')}}
   else if(k==='day'){sel=add(sel||today(),+b.dataset.d);H.render()}
   else if(k==='totoday'){sel=today();H.render()}
@@ -162,7 +175,9 @@ document.addEventListener('click',e=>{
     if(ds.includes(kk)){if(ds.length===1){H.toast('Keep at least one day.');return}ds=ds.filter(x=>x!==kk)}else ds.push(kk);
     ds.sort();h.days=ds.length===7?null:ds;save();H.render()}
 });
-document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.hf!=='name')return;const h=D.list.find(x=>x.id===t.dataset.id);if(!h)return;
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.hf==='start'){const h=D.list.find(x=>x.id===t.dataset.id);if(!h)return;
+    const v=t.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||v>today()){t.value=since(h);H.toast('Pick a day up to today.');return}h.start=v;save();H.render();H.toast(h.name+': '+streak(h)+' '+dayWord(streak(h))+' so far.');return}
+  if(!t.dataset||t.dataset.hf!=='name')return;const h=D.list.find(x=>x.id===t.dataset.id);if(!h)return;
   const v=t.value.trim().slice(0,60);if(!v){t.value=h.name;H.toast('A habit needs a name.');return}if(v!==h.name){h.name=v;save();H.toast('Renamed.')}});
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(e.target.id==='hbnew'){e.preventDefault();document.querySelector('[data-hb=add]')?.click()}else if(e.target.dataset&&e.target.dataset.hf==='name'){e.preventDefault();e.target.blur()}});
 // a new day while the app was in the background: start from today again
@@ -172,16 +187,18 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // first open: start with Josh's four habits (still editable)
 // (an earlier build offered three generic starters; swap them if they were never ticked)
 {const OLD=['Sleep 7+ hours','Read 20 minutes','Stretch or walk 10 minutes'];if(D.list.length&&D.list.every(h=>OLD.includes(h.name)&&!Object.values(D.log).some(l=>l[h.id]))){D.list=[];D.offered=false}}
-if(!D.offered&&!D.list.length){STARTERS.forEach(n=>D.list.push({id:nid(),name:n,days:null,created:today()}));D.offered=true;save()}
+if(!D.offered&&!D.list.length){STARTERS.forEach(n=>newHabit(n));D.offered=true;D.qAdded=true;save()}
+// No caffeine came after the first four: add it once for anyone who already has habits
+if(!D.qAdded){if(!D.list.some(h=>/caffeine/i.test(h.name)))newHabit('No caffeine');D.qAdded=true;save()}
 
 window.Habits={
   attach(h){H=Object.assign(H,h||{})},
   sub(v){return [['hab-today','Today'],['hab-history','History'],['hab-edit','Edit']].map(([k,l])=>[k,l,k===v])},
   html(v){try{return v==='hab-history'?vHistory():v==='hab-edit'?vEdit():vToday()}catch(err){console.error(err);return '<section class="band"><p>Habits hit a problem showing this page. Close and reopen the app.</p></section>'}},
   // for the Home tile
-  summary(){const t=today(),hs=active().filter(h=>sched(h,t));return {n:active().length,due:hs.length,done:hs.filter(h=>done(h,t)).length,top:active().reduce((m,h)=>Math.max(m,streak(h)),0)}},
-  exportData(){return {v:1,list:D.list,log:D.log}},
-  importData(o){if(!o||typeof o!=='object')return;D=Object.assign(DEF(),{list:Array.isArray(o.list)?o.list:[],log:o.log&&typeof o.log==='object'?o.log:{},offered:true});sel=null;month=null;filt='all';save()},
+  summary(){const t=today(),hs=active().filter(h=>sched(h,t));return {n:active().length,due:hs.length,done:hs.filter(h=>done(h,t)).length,top:active().reduce((m,h)=>Math.max(m,streak(h)),0),quit:active().filter(isQ).map(h=>({n:streak(h),w:qWord(h)}))}},
+  exportData(){return {v:1,list:D.list,log:D.log,qAdded:D.qAdded}},
+  importData(o){if(!o||typeof o!=='object')return;D=Object.assign(DEF(),{list:Array.isArray(o.list)?o.list:[],log:o.log&&typeof o.log==='object'?o.log:{},offered:true,qAdded:true});sel=null;month=null;filt='all';save()},
   _test:{streak,best,rate,add,sched,since,get D(){return D},set D(v){D=v}}
 };
 })();

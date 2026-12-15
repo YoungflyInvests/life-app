@@ -56,3 +56,14 @@
 .hbdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .hbdays .chip{padding:4px 0;min-height:34px;font-size:12.5px}
 nav.tabs button{min-width:0}
+.hbquit{border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.hbquit .hbqn{grid-column:1/-1;display:flex;align-items:baseline;gap:10px}
+.hbquit .hbqn b{font-size:48px;font-weight:600;line-height:1;letter-spacing:-.03em;color:var(--ok);font-variant-numeric:tabular-nums}
+.hbquit .hbqn span{font-size:17px;font-weight:600}
+.hbquit .muted{grid-column:1}
+.hbquit button{grid-column:2;min-height:38px;padding:6px 12px;font-size:13.5px}
+.hbquit button.hbslip{color:var(--neg,#c2416c)}
+.hbquit.slip .hbqn b{color:var(--mute)}
+.hbrow .hbchk.slip{background:var(--bg);border-color:var(--neg,#c2416c);color:var(--neg,#c2416c)}
+.hbrow .hbchk.slip svg{opacity:1}
+.hbstart{font-weight:500}

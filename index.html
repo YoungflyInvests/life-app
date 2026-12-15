@@ -425,7 +425,7 @@ function vHome(){
   </div></section>`;
 }
 function wsum(w){const p=[];const n=nsets(w);if(n)p.push(n+' sets',big(toU(vol(w)))+' '+U());const c=cmin(w);if(c)p.push(c+' min cardio');if((w.end||w.start)-w.start>=60000)p.push(fmtDur(w.end-w.start));return p.join(' · ')}
-function habTile(){const h=window.Habits&&Habits.summary();return `<button class="tile live" data-go="hab-today"><span class="small">${!h?'Live':!h.n?'Pick your habits':!h.due?'Nothing due today':h.done+' of '+h.due+' done today'}</span><h3>Habits</h3></button>`}
+function habTile(){const h=window.Habits&&Habits.summary();return `<button class="tile live" data-go="hab-today"><span class="small">${!h?'Live':!h.n?'Pick your habits':!h.due?'Nothing due today':h.done+' of '+h.due+' done today'}${h&&h.quit&&h.quit.length?h.quit.map(q=>'<br>'+q.n+' '+(q.n===1?'day':'days')+' '+esc(q.w)).join(''):''}</span><h3>Habits</h3></button>`}
 function vMore(){
   return `<section class="band"><div class="wrap list"><h1>Sections</h1><p class="muted" style="margin:0">Gym, Investing and Habits are live. The rest are slots for what comes next. Tell Claude which one you want and how you'd use it.</p>
   <div class="sec"><button class="tile live" data-go="gym-log"><span class="small">Live</span><h3>Gym</h3></button><button class="tile live" data-go="inv-risk"><span class="small">Live</span><h3>Investing</h3></button>${habTile()}${FUTURE.map(([n,d])=>`<div class="tile"><span class="small muted">${d}</span><h3>${n}</h3></div>`).join('')}</div></div></section>`;
