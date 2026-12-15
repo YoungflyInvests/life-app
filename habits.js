@@ -76,29 +76,46 @@ function hero(){
   ${!active().length?'':`<div class="stats"><div class="stat"><b>${dn}<small>/${hs.length}</small></b><span>done today</span></div><div class="stat"><b>${top}</b><span>longest current streak</span></div><div class="stat"><b>${b?Math.round(a/b*100)+'%':'–'}</b><span>last 7 days</span></div></div>`}</div></section>`;
 }
 
+// "No caffeine" -> "caffeine", for "I had caffeine"
+const qThing=h=>/^no\s+/i.test(h.name)?h.name.replace(/^no\s+/i,''):null;
+let justT=null; // habit just ticked, for a small pop
 function vToday(){
   const t=today();if(!sel||sel>t||sel<add(t,-BACK))sel=t;
   const isT=sel===t;
   const lbl=isT?'Today':sel===add(t,-1)?'Yesterday':pd(sel).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+  const longLbl=pd(sel).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
   if(!active().length)return hero()+`<section class="band"><div class="wrap list">${starter()}</div></section>`;
-  const on=active().filter(h=>sched(h,sel)),off=active().filter(h=>!sched(h,sel));
+  const reg=active().filter(h=>!isQ(h));
+  const on=reg.filter(h=>sched(h,sel)),off=reg.filter(h=>!sched(h,sel));
+  const pop=justT;justT=null;
   const row=h=>{const d=done(h,sel),st=streak(h,isT?null:sel);
     const dots=[...Array(7)].map((_,i)=>{const s=add(sel,i-6);const cls=s<since(h)?'pre':!sched(h,s)?'off':done(h,s)?'on':s===t?'':'miss';return `<i class="${cls}" title="${s}"></i>`}).join('');
-    return `<div class="hbrow${d?' done':''}"><div class="grow"><b>${esc(h.name)}</b><div class="hbmeta">${st?FLAME+'<span>'+st+' '+dayWord(st)+'</span>':'<span class="muted">No streak yet</span>'}<span class="hbdots" aria-hidden="true">${dots}</span></div></div>
-    ${isQ(h)?`<button class="chk hbchk${slip(h,sel)?' slip':''}" data-hb="tick" data-id="${esc(h.id)}" aria-pressed="${d}" aria-label="${esc(h.name)}: ${slip(h,sel)?'slip logged, tap to undo':'counts automatically, tap if you slipped'}">${slip(h,sel)?XMARK:CHECK}</button>`:`<button class="chk hbchk" data-hb="tick" data-id="${esc(h.id)}" aria-pressed="${d}" aria-label="${esc(h.name)}: ${d?'done, tap to undo':'mark done'}">${CHECK}</button>`}</div>`};
+    return `<button class="hbrow hbtap${d?' done':''}${pop===h.id?' pop':''}" data-hb="tick" data-id="${esc(h.id)}" aria-pressed="${d}" aria-label="${esc(h.name)}: ${d?'done, tap to undo':'tap to mark done'}">
+    <span class="hbcirc">${CHECK}</span>
+    <span class="grow"><b>${esc(h.name)}</b><span class="hbmeta"><span class="hbstate">${d?'Done':'Tap when done'}</span>${st?'<span class="hbst2">'+FLAME+'<span>'+st+' '+dayWord(st)+'</span></span>':''}</span></span>
+    <span class="hbdots" aria-hidden="true">${dots}</span></button>`};
   const g=gym();
   const gymRow=g?(()=>{const tr=g.days.has(sel);const dots=[...Array(7)].map((_,i)=>{const s=add(sel,i-6);return `<i class="${g.days.has(s)?'on':'off'}"></i>`}).join('');
-    return `<button class="hbrow hbgym" data-go="gym-log"><div class="grow"><b>Gym</b><div class="hbmeta"><span>${g.week} of ${g.per} plan sessions this week</span><span class="hbdots" aria-hidden="true">${dots}</span></div></div><span class="hbauto${tr?' on':''}">${tr?CHECK:''}</span></button>`})():'';
-  const quit=active().filter(isQ).map(h=>{const n=streak(h),sl=slip(h,t);
-    return `<div class="hbquit${sl?' slip':''}"><div class="hbqn"><b>${n}</b><span>${dayWord(n)} ${esc(qWord(h))}</span></div>
-    <div class="muted small">${sl?'Logged today. Your count starts again tomorrow.':'Counting today. Best run: '+Math.max(best(h),n)+' '+dayWord(Math.max(best(h),n))+'.'}</div>
-    <button class="${sl?'g':'g hbslip'}" data-hb="tick" data-id="${esc(h.id)}" data-s="${t}">${sl?'Undo, I didn\'t slip':'I slipped today'}</button></div>`}).join('');
-  return hero()+`<section class="band"><div class="wrap list">${quit}
-  <div class="row fnav"><button class="wg" data-hb="day" data-d="-1" aria-label="Previous day" ${sel<=add(t,-BACK)?'disabled':''}>‹</button><b class="grow" style="text-align:center">${lbl}</b><button class="wg" data-hb="day" data-d="1" aria-label="Next day" ${isT?'disabled':''}>›</button></div>
-  ${isT?'':`<p class="muted small" style="margin:0">You're filling in ${esc(lbl.toLowerCase()==='yesterday'?'yesterday':lbl)}. <button class="t" data-hb="totoday" style="min-height:0;padding:0;color:var(--navy)">Back to today</button></p>`}
+    return `<button class="hbrow hbtap hbgym${tr?' done':''}" data-go="gym-log"><span class="hbcirc">${CHECK}</span><span class="grow"><b>Gym</b><span class="hbmeta"><span>${g.week} of ${g.per} plan sessions this week. Logs itself from the Gym tab.</span></span></span><span class="hbdots" aria-hidden="true">${dots}</span></button>`})():'';
+  const quit=active().filter(isQ).map(h=>{const n=streak(h),sl=slip(h,sel),th=qThing(h);
+    const what=th?'I had '+esc(th):'I slipped';
+    const when=isT?'today':'on '+esc(lbl.toLowerCase()==='yesterday'?'yesterday':longLbl);
+    return `<div class="hbquit${slip(h,t)?' slip':''}"><div class="hbqn"><b>${n}</b><span>${dayWord(n)} ${esc(qWord(h))}</span></div>
+    <div class="muted small">${sl?`You logged ${th?esc(th):'a slip'} ${when}.${isT?' The count starts again tomorrow.':''}`:`This counts up by itself every day. Only tap the button if you ${th?'had '+esc(th):'slipped'}. Best run: ${Math.max(best(h),n)} ${dayWord(Math.max(best(h),n))}.`}</div>
+    <button class="${sl?'g':'g hbslip'}" data-hb="tick" data-id="${esc(h.id)}" data-s="${sel}">${sl?'Undo':what+' '+when}</button></div>`}).join('');
+  const hint=D.hintOff?'':`<div class="hbhint"><b>How to log your day</b>
+    <ol><li>Tap a habit once you've done it. It turns green.</li><li>Tap it again if you tapped by mistake.</li><li>Missed a day? Tap ‹ above to go back and fill it in.</li>${active().some(isQ)?'<li>No caffeine counts up on its own. Only tap its button if you had caffeine.</li>':''}</ol>
+    <button class="g" data-hb="hint">Got it</button></div>`;
+  return hero()+`<section class="band"><div class="wrap list">
+  <div class="hbday${isT?'':' past'}"><button class="wg" data-hb="day" data-d="-1" aria-label="Go back a day" ${sel<=add(t,-BACK)?'disabled':''}>‹</button>
+    <div class="grow"><span>${isT?'Logging for':'Filling in'}</span><b>${esc(isT?'Today, '+pd(sel).toLocaleDateString(undefined,{month:'short',day:'numeric'}):lbl==='Yesterday'?'Yesterday, '+pd(sel).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}):longLbl)}</b></div>
+    <button class="wg" data-hb="day" data-d="1" aria-label="Go forward a day" ${isT?'disabled':''}>›</button></div>
+  ${isT?'':`<button class="p hbback" data-hb="totoday">Back to today</button>`}
+  ${hint}
   <div class="hblist">${on.map(row).join('')||'<p class="muted">Nothing scheduled on this day.</p>'}</div>
   ${off.length?`<h3 style="margin-top:8px">Not scheduled ${isT?'today':'this day'}</h3><div class="hblist hboff">${off.map(row).join('')}</div>`:''}
-  ${gymRow?`<h3 style="margin-top:8px">From your gym log</h3><div class="hblist">${gymRow}</div>`:''}
+  ${quit}
+  ${gymRow?`<div class="hblist">${gymRow}</div>`:''}
   <div class="row" style="margin-top:6px"><button class="g" data-hb="go" data-v="hab-edit">Add or edit habits</button></div>
   </div></section>`;
 }
@@ -154,11 +171,12 @@ function newHabit(name){name=String(name||'').trim().slice(0,60);if(!name)return
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-hb]');if(!b)return;const k=b.dataset.hb,id=b.dataset.id;
   const h=id&&D.list.find(x=>x.id===id);
-  if(k==='tick'&&h){const s=b.dataset.s||sel||today();D.log[s]=D.log[s]||{};if(D.log[s][id])delete D.log[s][id];else D.log[s][id]=isQ(h)?'x':1;if(!Object.keys(D.log[s]).length)delete D.log[s];
+  if(k==='tick'&&h){const s=b.dataset.s||sel||today();D.log[s]=D.log[s]||{};try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}if(!D.log[s][id]&&!isQ(h))justT=id;if(D.log[s][id])delete D.log[s][id];else D.log[s][id]=isQ(h)?'x':1;if(!Object.keys(D.log[s]).length)delete D.log[s];
     save();H.render();
-    if(isQ(h)){if(slip(h,s))H.toast('Slip logged for '+(s===today()?'today':s)+'.',()=>{if(D.log[s]){delete D.log[s][id];if(!Object.keys(D.log[s]).length)delete D.log[s]}save();H.render()});return}
+    if(isQ(h)){if(slip(h,s))H.toast((qThing(h)?qThing(h)[0].toUpperCase()+qThing(h).slice(1):'Slip')+' logged for '+(s===today()?'today':s)+'. The count starts over.',()=>{if(D.log[s]){delete D.log[s][id];if(!Object.keys(D.log[s]).length)delete D.log[s]}save();H.render()});return}
     const was=!!(D.log[s]&&D.log[s][id]);
     if(was){const n=streak(h,s===today()?null:s);if(n>=3&&[3,5,7,10,14,21,30,50,75,100,150,200,365].includes(n))H.toast(h.name+': '+n+' days in a row.')}}
+  else if(k==='hint'){D.hintOff=true;save();H.render()}
   else if(k==='day'){sel=add(sel||today(),+b.dataset.d);H.render()}
   else if(k==='totoday'){sel=today();H.render()}
   else if(k==='go')H.go(b.dataset.v);
@@ -199,8 +217,8 @@ window.Habits={
   html(v){try{return v==='hab-history'?vHistory():v==='hab-edit'?vEdit():vToday()}catch(err){console.error(err);return '<section class="band"><p>Habits hit a problem showing this page. Close and reopen the app.</p></section>'}},
   // for the Home tile
   summary(){const t=today(),hs=active().filter(h=>sched(h,t));return {n:active().length,due:hs.length,done:hs.filter(h=>done(h,t)).length,top:active().reduce((m,h)=>Math.max(m,streak(h)),0),quit:active().filter(isQ).map(h=>({n:streak(h),w:qWord(h)}))}},
-  exportData(){return {v:1,list:D.list,log:D.log,qAdded:D.qAdded}},
-  importData(o){if(!o||typeof o!=='object')return;D=Object.assign(DEF(),{list:Array.isArray(o.list)?o.list:[],log:o.log&&typeof o.log==='object'?o.log:{},offered:true,qAdded:true});sel=null;month=null;filt='all';save()},
+  exportData(){return {v:1,list:D.list,log:D.log,qAdded:D.qAdded,hintOff:!!D.hintOff}},
+  importData(o){if(!o||typeof o!=='object')return;D=Object.assign(DEF(),{list:Array.isArray(o.list)?o.list:[],log:o.log&&typeof o.log==='object'?o.log:{},offered:true,qAdded:true,hintOff:!!o.hintOff});sel=null;month=null;filt='all';save()},
   _test:{streak,best,rate,add,sched,since,get D(){return D},set D(v){D=v}}
 };
 })();
