@@ -685,6 +685,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const id=e.tar
 window.Invest={
   views:VIEWS,
   attach(h){H=Object.assign(H,h||{})},
+  async refresh(force){while(P.run)await new Promise(r=>setTimeout(r,300));return refresh(!!force)},
   sub(v){const c=v==='inv-pos'?'inv-port':v;return [['inv-risk','Risk'],['inv-port','Positions'],['inv-events','Events'],['inv-setup','Setup']].map(([k,l])=>[k,l,k===c])},
   html(v){try{if(v!=='inv-setup')autoRefresh();return v==='inv-risk'?vRisk():v==='inv-events'?vEvents():v==='inv-setup'?vSetup():v==='inv-pos'&&sel?vPos():vPort()}
     catch(e){return `<section class="band"><div class="wrap"><p>Something went wrong showing this page: ${esc(e&&e.message||e)}</p></div></section>`}},
