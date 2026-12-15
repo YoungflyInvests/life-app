@@ -88,15 +88,19 @@ function book(){
 /* ---------- factor risk model (port of the Python risk monitor) ---------- */
 function rets(h){const m=new Map();if(!h)return m;for(let i=1;i<h.d.length;i++){const a=h.c[i-1],b=h.c[i];if(a>0&&b>0)m.set(h.d[i],b/a-1)}return m}
 function factorSyms(secs){return [...new Set(['SPY',...STY.flatMap(s=>[s[1],s[2]]),...secs.map(s=>SECT[s])])]}
+const MINH=130;
+const hasH=s=>C.px[s]&&C.px[s].d.length>=MINH;
 function buildFactors(secs){
-  const need=factorSyms(secs),miss=need.filter(s=>!C.px[s]||C.px[s].d.length<LOOK+10);
-  if(miss.length)return {miss};
-  const R={};need.forEach(s=>R[s]=rets(C.px[s]));
-  const dates=[...R.SPY.keys()].filter(d=>need.every(s=>R[s].has(d))).sort();
+  // Runs with whatever has loaded: SPY is required, a missing style or sector fund counts as flat until it arrives.
+  const need=factorSyms(secs),miss=need.filter(s=>!hasH(s));
+  if(!hasH('SPY'))return {miss,none:1};
+  const R={};need.forEach(s=>R[s]=hasH(s)?rets(C.px[s]):null);const got=need.filter(s=>R[s]);
+  const dates=[...R.SPY.keys()].filter(d=>got.every(s=>R[s].has(d))).sort();
+  const g=(s,d)=>R[s]?R[s].get(d):0;
   const names=['Market',...STY.map(s=>s[0]),...secs];
   const F=names.map(()=>new Float64Array(dates.length));
-  dates.forEach((d,t)=>{const m=R.SPY.get(d);F[0][t]=m;STY.forEach((s,j)=>F[1+j][t]=R[s[1]].get(d)-R[s[2]].get(d));secs.forEach((sc,j)=>F[6+j][t]=R[SECT[sc]].get(d)-m)});
-  return {dates,names,F};
+  dates.forEach((d,t)=>{const m=R.SPY.get(d);F[0][t]=m;STY.forEach((s,j)=>F[1+j][t]=R[s[1]]&&R[s[2]]?g(s[1],d)-g(s[2],d):0);secs.forEach((sc,j)=>F[6+j][t]=R[SECT[sc]]?g(SECT[sc],d)-m:0)});
+  return {dates,names,F,miss};
 }
 function solve(A,b){ // Gaussian elimination with partial pivoting
   const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
@@ -128,8 +132,8 @@ function runModel(bk){
   const skipped=bk.rows.filter(r=>!pos.includes(r)).map(r=>r.sym);
   if(!pos.length)return {err:'nohist',skipped};
   const secs=[...new Set(pos.map(r=>r.sector).filter(s=>SECT[s]))];
-  const fac=buildFactors(secs);if(fac.miss)return {err:'nofactors',miss:fac.miss};
-  const T=fac.dates.length,K=fac.names.length;if(T<LOOK+5)return {err:'short'};
+  const fac=buildFactors(secs);if(fac.none)return {err:'nofactors',miss:['SPY']};
+  const T=fac.dates.length,K=fac.names.length;if(T<MINH-10)return {err:'short'};
   const SR=pos.map(r=>rets(C.px[r.sym]));
   const fit=k=>pos.map((r,i)=>{
     const cols=[0,1,2,3,4,5],si=fac.names.indexOf(r.sector);if(si>=6)cols.push(si);
@@ -167,7 +171,7 @@ function runModel(bk){
   pairs.sort((p,q)=>Math.abs(q[2])-Math.abs(p[2]));
   const per={};pos.forEach((r,i)=>per[r.sym]={b:cur[i].b,beta:cur[i].b[0],spec:Math.sqrt(s2a[i]),pc:pc[i],wi:wi[i],ok:cur[i].ok,sector:r.sector});
   return {names:fac.names,x,fc,pc,wi,grp,vol,fvol:Math.sqrt(Math.max(fvar,0)),svol:Math.sqrt(spec),idio:tot?spec/tot:0,
-    var95:1.645*vol/Math.sqrt(252)*bk.nav,pos:pos.map(r=>r.sym),w,at,Fm,pairs:pairs.filter(p=>Math.abs(p[2])>=0.25).slice(0,5),per,skipped,asof:fac.dates[T-1],days:T};
+    miss:fac.miss,var95:1.645*vol/Math.sqrt(252)*bk.nav,pos:pos.map(r=>r.sym),w,at,Fm,pairs:pairs.filter(p=>Math.abs(p[2])>=0.25).slice(0,5),per,skipped,asof:fac.dates[T-1],days:T};
 }
 function getModel(bk){
   const key=JSON.stringify([D.pos.map(p=>[p.sym,p.sh,p.ccy,p.sector]),D.cash,fxRate(),Object.keys(C.px).map(s=>C.px[s].t),Object.keys(C.q).length]);
@@ -236,15 +240,19 @@ async function refresh(force){
         P.label='USD/CAD rate';try{const j=await tdR('exchange_rate',{symbol:'USD/CAD'});if(+j.rate>0)C.fx={r:+j.rate,t:Date.now()}}catch(e){P.errs.push('USD/CAD: '+e.message);if(stop(e))throw e}
       }
       const secs=[...new Set(D.pos.map(p=>p.sector).filter(s=>SECT[s]))];
-      const need=[...ss,...factorSyms(secs),FXS].filter(s=>force||stale(s,12*36e5));
+      const need=[...new Set(['SPY',...ss,...factorSyms(secs),FXS])].filter(s=>force||stale(s,12*36e5));
       P.total=need.length;P.done=0;
       for(const s of need){P.label='Price history '+(P.done+1)+' of '+need.length+': '+s;H.render();
-        try{await fetchHist(s,force)}catch(e){P.errs.push(s+': '+e.message);if(stop(e))break}
+        try{await fetchHist(s,force)}catch(e){
+          // a request cut off when the phone pauses the app: wait a moment and try once more
+          let err=e;if(e.kind==='blocked'){await sleep(4000);try{await fetchHist(s,force);err=null}catch(e2){err=e2}}
+          if(err){P.errs.push(s+': '+err.message);if(stop(err))break}}
         P.done++;if(P.done%4===0)saveCache();
+        if(P.done===1+ss.length){saveCache();modelKey='';H.render()} // SPY and your names are in: show rough suggestions now
       }
     }
   }catch(e){}
-  finally{P.run=false;P.label='';saveCache();modelKey='';H.render()}
+  finally{P.run=false;P.label='';C.lastErr=P.errs.length?{t:Date.now(),list:P.errs.slice(0,6)}:null;saveCache();modelKey='';H.render()}
 }
 const IND={semiconductors:'Semiconductors',technology:'Technology','electrical equipment':'Industrials',machinery:'Industrials','aerospace & defense':'Industrials','building':'Industrials','construction':'Industrials',logistics:'Industrials','road & rail':'Industrials','airlines':'Industrials','industrial conglomerates':'Industrials','commercial services & supplies':'Industrials','professional services':'Industrials','trading companies & distributors':'Industrials',retail:'Consumer Discretionary','hotels, restaurants & leisure':'Consumer Discretionary','textiles, apparel & luxury goods':'Consumer Discretionary',automobiles:'Consumer Discretionary','auto components':'Consumer Discretionary','leisure products':'Consumer Discretionary','household durables':'Consumer Discretionary','diversified consumer services':'Consumer Discretionary','consumer products':'Consumer Staples','food products':'Consumer Staples',beverages:'Consumer Staples',tobacco:'Consumer Staples','food & staples retailing':'Consumer Staples','personal products':'Consumer Staples',media:'Communication Services',telecommunication:'Communication Services',communications:'Communication Services',banking:'Financials',financial:'Financials','financial services':'Financials',insurance:'Financials','capital markets':'Financials',pharmaceuticals:'Health Care',biotechnology:'Health Care','health care':'Health Care','life sciences tools & services':'Health Care',energy:'Energy','oil & gas':'Energy',chemicals:'Materials',metals:'Materials','metals & mining':'Materials',packaging:'Materials',utilities:'Utilities','real estate':'Real Estate'};
 function applyProfile(s){const pr=C.prof[s];if(!pr||pr.none)return;let ch=false;
@@ -277,6 +285,8 @@ function autoRefresh(){
   const hOld=D.keys.td&&[...syms(),...factorSyms(secs),FXS].some(s=>stale(s,12*36e5));
   if(qOld||hOld){lastAuto=Date.now();setTimeout(()=>refresh(false),30)}
 }
+// When the phone brings the app back, pick up any price load that the pause cut off.
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastAuto=0;try{autoRefresh()}catch(e){}}});
 async function testKey(which){
   test[which]={run:1};H.render();
   try{if(which==='fh'){const q=await fh('quote',{symbol:'SPY'});test.fh=q&&q.c>0?{ok:1,msg:'Works. SPY is at '+money(q.c,2)+'.'}:{msg:'Reached Finnhub, but it sent no price back.'}}
@@ -419,8 +429,13 @@ function recs(m,b){
     all=ev(w,dx)}
   return {base,top,all};
 }
+function safeRecs(m,b){
+  try{return vRecs(m,b)}catch(e){return `<div class="card"><h3>Suggestions to cut risk</h3><p class="small">The suggestions hit a problem: ${esc(e&&e.message||e)}. Pull down to try again.</p></div>`}
+}
 function vRecs(m,b){
   const R=recs(m,b);
+  if(!D.demo){const snap={d:m.asof||today(),top:R.top.slice(0,3).map(o=>({act:o.act,amt:o.amt,v0:R.base.vol,v1:o.r.vol}))};
+    if(JSON.stringify(snap)!==JSON.stringify(C.lastRecs)){C.lastRecs=snap;saveCache()}}
   if(!R.top.length)return `<div class="card"><h3>Suggestions to cut risk</h3><p class="small muted">The model found no single trade that cuts volatility by more than half a point. Your risk is already spread out.</p></div>`;
   return `<div class="card"><h3>Suggestions to cut risk</h3><p class="small muted">What your model suggests, ranked by risk removed per dollar traded. Ideas to weigh, not orders, and nothing here places a trade.</p>
    <div class="ivrecs">${R.top.map((o,j)=>`<div class="ivrec"><div class="row"><b class="grow">${j+1}. ${esc(o.act)}</b><span class="up small">−${(o.cut*100).toFixed(1)} pts</span></div>
@@ -437,11 +452,14 @@ function vRisk(){
   const m=getModel(b);
   if(!m.err)top=riskHead(b,m)+top0;
   if(m.err){
-    const left=P.run&&P.total?Math.max(1,Math.ceil((P.total-P.done)*GAP.td/60000)):0;
-    const keyBad=P.errs.some(e=>/key|refused|401/i.test(e));
-    const what=m.err==='nofactors'?`It still needs a year of prices for ${m.miss.length} index fund${m.miss.length>1?'s':''} the model compares you against (${esc(m.miss.slice(0,6).join(', '))}${m.miss.length>6?'…':''}).`:m.err==='nohist'?'It still needs a year of prices for your names.':m.err==='short'?'There isn\'t a full year of shared price history yet.':'The model hit a problem: '+esc(m.msg||'');
-    const now=P.run?`Loading now${left?`, about ${left} minute${left>1?'s':''} left`:''}. Keep the app open on this screen and they appear here when it finishes.`:keyBad?'Twelve Data turned down the key in Setup. Check it there, then come back.':P.errs.length?'The last load stopped partway, often because of the free plan\'s limit of 8 requests a minute. Tap below to pick up where it left off.':'Tap below to load them. The first load takes a couple of minutes on the free plan.';
-    return top+`<div class="card list"><h3>Suggestions to cut risk</h3><p class="small" style="margin:0">Your suggestions show here once the risk model has run. ${what}</p><p class="small muted" style="margin:0">${now}</p>${P.run?'':keyBad?'<button class="p" data-iv="go" data-v="inv-setup">Open Setup</button>':'<button class="p" data-iv="refresh">Load prices now</button>'}</div></div></section>`}
+    const first=1+syms().length,left=P.run&&P.total?Math.max(1,Math.ceil((Math.max(first-P.done,1))*GAP.td/60000)):0;
+    const errList=P.errs.length?P.errs:(C.lastErr&&C.lastErr.list)||[];
+    const keyBad=errList.some(e=>/key|refused|401/i.test(e));
+    const what=m.err==='nofactors'?'It needs S&P 500 prices first, then your names.':m.err==='nohist'?'It still needs a year of prices for your names.':m.err==='short'?'There isn\'t a full year of shared price history yet.':'The model hit a problem: '+esc(m.msg||'');
+    const now=P.run?`Loading now${left?`, about ${left} minute${left>1?'s':''} left`:''}. Keep the app open on this screen. Rough suggestions appear once the S&P 500 and your names are in, then sharpen as the rest load.`:keyBad?'Twelve Data turned down the key in Setup. Check it there, then come back.':P.errs.length?'The last load stopped partway, often because of the free plan\'s limit of 8 requests a minute. Tap below to pick up where it left off.':'Tap below to load them. The first load takes a couple of minutes on the free plan.';
+    const prob=errList.length&&!P.run?`<p class="small" style="margin:0"><b>Last problem:</b> ${esc(errList[0])}${errList.length>1?` (and ${errList.length-1} more)`:''}</p>`:'';
+    const lr=C.lastRecs&&C.lastRecs.top&&C.lastRecs.top.length?`<div class="list small" style="margin-top:4px"><p class="muted" style="margin:0">Your last suggestions, from ${esc(fmtMY(C.lastRecs.d))}:</p>${C.lastRecs.top.map((o,j)=>`<p style="margin:0"><b>${j+1}. ${esc(o.act)}</b> (${esc(o.amt)}): volatility ${upct(o.v0,0)} → ${upct(o.v1,0)}</p>`).join('')}</div>`:'';
+    return top+`<div class="card list"><h3>Suggestions to cut risk</h3><p class="small" style="margin:0">Your suggestions show here once the risk model has run. ${what}</p><p class="small muted" style="margin:0">${now}</p>${prob}${lr}${P.run?'':keyBad?'<button class="p" data-iv="go" data-v="inv-setup">Open Setup</button>':'<button class="p" data-iv="refresh">Load prices now</button>'}</div></div></section>`}
   const fac=m.names.map((n,k)=>({l:n,v:m.x[k]}));
   const posC=m.pos.map((s,i)=>({s,pc:m.pc[i],wi:m.wi[i],w:m.w[i]})).sort((a,c)=>c.pc-a.pc);
   const hedges=m.names.map((n,k)=>({n,k,x:m.x[k]})).filter(h=>Math.abs(h.x)>=0.05).map(h=>{
@@ -455,7 +473,8 @@ function vRisk(){
    <div class="kv"><div><span>Volatility, yearly</span><b class="ivk">${upct(m.vol)}</b></div><div><span>Beta to S&P 500</span><b class="ivk">${m.x[0].toFixed(2)}</b></div>
    <div><span>Stock-specific risk</span><b class="ivk">${upct(m.idio,0)}</b></div><div><span>1-day 95% loss</span><b class="ivk">${money(m.var95)}</b></div></div>
    <p class="small muted" style="margin:0">${m.idio>=0.6?'Most of your risk comes from the names themselves, which is what a stock picker wants.':m.idio>=0.4?'About half your risk is stock picking and half is market and factor exposure.':'Most of your risk is market and factor exposure you could also get with ETFs.'} Model as of ${fmtD(m.asof)}.</p>
-   ${vRecs(m,b)}
+   ${m.miss&&m.miss.length?`<p class="small muted" style="margin:0">Rough for now: ${m.miss.length} of the index funds the model compares you against ${m.miss.length>1?'are':'is'} still loading (${esc(m.miss.slice(0,6).join(', '))}), so those tilts read as zero until ${m.miss.length>1?'they arrive':'it arrives'}.</p>`:''}
+   ${safeRecs(m,b)}
    <div class="card"><h3>Factor tilts</h3><p class="small muted">Portfolio exposure to each factor. Beta is the market line; the others are style and sector spreads.</p>${dvBars(fac,0.5,v=>sg(v))}
    ${big.length?`<div class="small" style="margin-top:12px">${big.map(f=>`<p style="margin:4px 0"><b>${esc(f.l)} ${sg(f.v)}</b>: you ${f.v>0?'gain':'lose'} when ${esc(FACTOR_TIP[f.l]||('the '+f.l+' sector beats the market'))}.</p>`).join('')}</div>`:''}</div>
    <div class="card"><h3>Where the risk comes from</h3><div style="margin-top:10px">${hBars([{l:'Market',v:m.grp.Market},{l:'Styles',v:m.grp.Styles},{l:'Sectors',v:m.grp.Sectors},{l:'Stock-specific',v:m.grp.Idio}],v=>upct(v,0))}</div></div>
