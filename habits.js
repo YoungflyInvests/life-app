@@ -99,7 +99,7 @@ function vToday(){
     return `<button class="hbrow hbtap hbgym${tr?' done':''}" data-go="gym-log"><span class="hbcirc">${CHECK}</span><span class="grow"><b>Gym</b><span class="hbmeta"><span>${g.week} of ${g.per} plan sessions this week. Logs itself from the Gym tab.</span></span></span><span class="hbdots" aria-hidden="true">${dots}</span></button>`})():'';
   const quit=active().filter(isQ).map(h=>{const n=streak(h),sl=slip(h,sel),th=qThing(h);
     const what=th?'I had '+esc(th):'I slipped';
-    const when=isT?'today':'on '+esc(lbl.toLowerCase()==='yesterday'?'yesterday':longLbl);
+    const when=isT?'today':lbl==='Yesterday'?'yesterday':'on '+esc(longLbl);
     return `<div class="hbquit${slip(h,t)?' slip':''}"><div class="hbqn"><b>${n}</b><span>${dayWord(n)} ${esc(qWord(h))}</span></div>
     <div class="muted small">${sl?`You logged ${th?esc(th):'a slip'} ${when}.${isT?' The count starts again tomorrow.':''}`:`This counts up by itself every day. Only tap the button if you ${th?'had '+esc(th):'slipped'}. Best run: ${Math.max(best(h),n)} ${dayWord(Math.max(best(h),n))}.`}</div>
     <button class="${sl?'g':'g hbslip'}" data-hb="tick" data-id="${esc(h.id)}" data-s="${sel}">${sl?'Undo':what+' '+when}</button></div>`}).join('');
