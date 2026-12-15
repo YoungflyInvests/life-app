@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 const LSK='lifeapp.habits.v1';
-const STARTERS=['Sleep 7 hours','7k steps','Bible 15 minutes','Read 1 earnings call or transcript','No caffeine'];
+const STARTERS=['Sleep 7 hours','7k steps','Bible 15 minutes','Investing 30-45 minutes','No caffeine'];
 // habits you keep by not doing something: every day counts unless you log a slip
 const QUIT=new Set(['No caffeine']);
 const DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun']; // index 0 = Monday
@@ -189,6 +189,8 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 {const OLD=['Sleep 7+ hours','Read 20 minutes','Stretch or walk 10 minutes'];if(D.list.length&&D.list.every(h=>OLD.includes(h.name)&&!Object.values(D.log).some(l=>l[h.id]))){D.list=[];D.offered=false}}
 if(!D.offered&&!D.list.length){STARTERS.forEach(n=>newHabit(n));D.offered=true;D.qAdded=true;save()}
 // No caffeine came after the first four: add it once for anyone who already has habits
+// Josh swapped the earnings habit for 30-45 minutes of any investing work (keeps its ticks and streak)
+D.list.forEach(h=>{if(h.name==='Read 1 earnings call or transcript'){h.name='Investing 30-45 minutes';save()}});
 if(!D.qAdded){if(!D.list.some(h=>/caffeine/i.test(h.name)))newHabit('No caffeine');D.qAdded=true;save()}
 
 window.Habits={
