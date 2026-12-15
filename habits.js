@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 const LSK='lifeapp.habits.v1';
-const STARTERS=['Sleep 7+ hours','Read 20 minutes','Stretch or walk 10 minutes'];
+const STARTERS=['Sleep 7 hours','7k steps','Bible 15 minutes','Read 1 earnings call or transcript'];
 const DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun']; // index 0 = Monday
 const BACK=120; // how many days back you can tick
 
@@ -93,9 +93,9 @@ function vToday(){
 }
 
 function starter(){
-  return `<div class="empty hbempty">${CHECK.replace('<svg','<svg class="hbbig"')}<p style="margin:0 0 6px"><b>Start with a few small habits.</b></p><p class="muted" style="margin:0 0 14px">Here are three to begin with. You can rename, schedule or remove any of them later.</p>
+  return `<div class="empty hbempty">${CHECK.replace('<svg','<svg class="hbbig"')}<p style="margin:0 0 6px"><b>No habits yet.</b></p><p class="muted" style="margin:0 0 14px">Add your four back, or make your own. You can rename, schedule or remove any of them later.</p>
   <div class="hbst">${STARTERS.map(n=>`<span>${esc(n)}</span>`).join('')}</div>
-  <div class="row" style="justify-content:center;margin-top:14px"><button class="p" data-hb="starters">Use these three</button><button class="g" data-hb="go" data-v="hab-edit">Make my own</button></div></div>`;
+  <div class="row" style="justify-content:center;margin-top:14px"><button class="p" data-hb="starters">Add these four</button><button class="g" data-hb="go" data-v="hab-edit">Make my own</button></div></div>`;
 }
 
 function vHistory(){
@@ -149,7 +149,7 @@ document.addEventListener('click',e=>{
   else if(k==='day'){sel=add(sel||today(),+b.dataset.d);H.render()}
   else if(k==='totoday'){sel=today();H.render()}
   else if(k==='go')H.go(b.dataset.v);
-  else if(k==='starters'){STARTERS.forEach(n=>{if(!D.list.some(x=>x.name===n))newHabit(n)});D.offered=true;save();H.render();H.toast('Three habits added. Change them any time in Edit.')}
+  else if(k==='starters'){STARTERS.forEach(n=>{if(!D.list.some(x=>x.name===n))newHabit(n)});D.offered=true;save();H.render();H.toast('Habits added. Change them any time in Edit.')}
   else if(k==='pick'){sel=b.dataset.s;H.go('hab-today')}
   else if(k==='filt'){filt=id;H.render()}
   else if(k==='mon'){const [y,m]=month.split('-').map(Number);const d=new Date(y,m-1+(+b.dataset.d),1);month=d.getFullYear()+'-'+p2(d.getMonth()+1);H.render()}
@@ -168,6 +168,11 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(e.target.id
 // a new day while the app was in the background: start from today again
 let lastDay=today();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&today()!==lastDay){lastDay=today();sel=null;if(String(location.hash).startsWith('#hab-'))H.render()}});
+
+// first open: start with Josh's four habits (still editable)
+// (an earlier build offered three generic starters; swap them if they were never ticked)
+{const OLD=['Sleep 7+ hours','Read 20 minutes','Stretch or walk 10 minutes'];if(D.list.length&&D.list.every(h=>OLD.includes(h.name)&&!Object.values(D.log).some(l=>l[h.id]))){D.list=[];D.offered=false}}
+if(!D.offered&&!D.list.length){STARTERS.forEach(n=>D.list.push({id:nid(),name:n,days:null,created:today()}));D.offered=true;save()}
 
 window.Habits={
   attach(h){H=Object.assign(H,h||{})},
