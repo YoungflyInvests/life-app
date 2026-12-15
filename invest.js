@@ -334,7 +334,7 @@ function lineSvg(series,opt={}){
   // Scrubbable: drag a finger (or move the mouse) across the chart to read the date and value at that point.
   const k='sc'+(++scSeq);SC.set(k,{d:opt.dates,s:series,lo,hi,n,fmt:opt.fmt||(v=>v.toFixed(2)),chg:opt.chg!==false&&series.length===1});
   if(SC.size>40)SC.delete(SC.keys().next().value);
-  const dots=series.map((s,j)=>`<i class="ivsc-dot" data-j="${j}" style="background:${s.col}"></i>`).join('');
+  const dots=series.map((s,j)=>`<i class="ivsc-dot" data-j="${j}" style="display:none;background:${s.col}"></i>`).join('');
   const leg=series.length>1&&series.some(s=>s.name)?`<div class="ivleg small ivsc-leg">${series.map((s,j)=>`<span><i style="background:${s.col}"></i>${esc(s.name||'')} <b data-j="${j}"></b></span>`).join('')}</div>`:'';
   const hint=`Drag across the chart to see any day${series.length===1&&opt.chg!==false?'. The % is from its first day':''}.`;
   return `<div class="ivsc" data-sc="${k}"><div class="ivsc-read small"></div><div class="ivsc-box">${svg}<div class="ivsc-x"></div>${dots}</div><div class="ivsc-hint small muted">${hint}</div>${leg}</div>`;
@@ -357,7 +357,7 @@ function scShow(el,i){
   if(x)x.style.left=left;
   el.querySelectorAll('.ivsc-dot').forEach(dt=>{const y=c.s[+dt.dataset.j].v[i];
     if(!live||y==null||!isFinite(y)){dt.style.display='none';return}
-    dt.style.display='';dt.style.left=left;dt.style.top=((c.hi-y)/(c.hi-c.lo)*100)+'%'});
+    dt.style.display='block';dt.style.left=left;dt.style.top=((c.hi-y)/(c.hi-c.lo)*100)+'%'});
 }
 function scAt(el,clientX){const c=SC.get(el.dataset.sc),b=el.querySelector('.ivsc-box');if(!c||!b)return;
   const r=b.getBoundingClientRect();if(!r.width)return;const i=scIdx(c,(clientX-r.left)/r.width);if(i>=0)scShow(el,i)}
