@@ -607,7 +607,7 @@ function onField(t){
   if(f.startsWith('p:')){const p=D.pos.find(x=>x.id===t.closest('.ivpe').dataset.id);if(!p)return;const k=f.slice(2);
     if(k==='sym'){p.sym=v.trim().toUpperCase();if(isCad(p.sym))p.ccy='CAD'}else if(k==='sh')p.sh=num(v)??'';else if(k==='cost')p.cost=num(v);else p[k]=v;modelKey=''}
   else if(f.startsWith('cash:'))D.cash[f.slice(5)]=num(v)||0;
-  else if(f.startsWith('key:')){D.keys[f.slice(4)]=v.trim();delete test[f.slice(4)];lastAuto=0;P.note=''}
+  else if(f.startsWith('key:')){const w=f.slice(4);D.keys[w]=v.trim();delete test[w];lastAuto=0;P.note='';const b=document.querySelector('[data-iv=test][data-w='+w+']');if(b)b.disabled=!D.keys[w]}
   else if(f==='fx')D.fx.manual=num(v);
   else if(f==='mp'&&sel){const p=D.pos.find(x=>x.sym===sel);if(p){p.mp=num(v);modelKey=''}}
   else if(f.startsWith('th:')&&sel)thOf(sel)[f.slice(3)]=v;
