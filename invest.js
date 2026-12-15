@@ -371,12 +371,22 @@ function vPort(){
    ${noTh?`<div class="hint">${noTh} of ${rows.length} names have no thesis written yet. Tap a name to add one.</div>`:''}
   </div></section>`;
 }
+function riskHead(b,m){
+  const ok=m&&!m.err,net=b.nav?(b.long+b.short)/b.nav:0,gross=b.nav?(b.long-b.short)/b.nav:0,ns=b.rows.filter(r=>r.mv<0).length;
+  return `<section class="band ink"><div class="wrap">
+   <p class="small muted2" style="margin:0">Your book's risk · yearly volatility</p><div class="big">${ok?upct(m.vol):'–'}</div>
+   <div class="stats"><div class="stat"><b>${ok?m.x[0].toFixed(2):'–'}</b><span>Beta</span></div>
+   <div class="stat"><b>${upct(net,0)}</b><span>Net</span></div><div class="stat"><b>${upct(gross,0)}</b><span>Gross</span></div></div>
+   <p class="small muted2" style="margin:12px 0 0">${b.rows.length} name${b.rows.length===1?'':'s'}${ns?`, ${ns} short`:''} · ${money(b.nav)} CAD${b.fxOk?'':' (USD/CAD placeholder)'}</p></div></section>`;
+}
 function vRisk(){
   if(!D.pos.length)return vEmpty();
   const b=book();
-  const top=`<section class="band"><div class="wrap list">${demoBadge()}${prog()}${errs()}`;
+  const top0=`<section class="band"><div class="wrap list">${demoBadge()}${prog()}${errs()}`;
+  let top=riskHead(b,null)+top0;
   if(!D.demo&&!D.keys.td)return top+`<div class="card list"><h3>Risk needs price history</h3><p class="small">The factor model regresses each name on ETF factors over the last year, so it needs daily prices. Add a free Twelve Data key in Setup and it loads here.</p><button class="p" data-iv="go" data-v="inv-setup">Open Setup</button></div></div></section>`;
   const m=getModel(b);
+  if(!m.err)top=riskHead(b,m)+top0;
   if(m.err){const msg=m.err==='nofactors'?`Waiting for price history on ${m.miss.length} factor ETF${m.miss.length>1?'s':''} (${esc(m.miss.slice(0,6).join(', '))}${m.miss.length>6?'…':''}).`:m.err==='nohist'?'Waiting for price history on your names.':m.err==='short'?'Not enough shared history yet. The model needs about a year of daily prices.':'The model could not run: '+esc(m.msg||'');
     return top+`<div class="card list"><p>${msg}</p>${P.run?'':'<button class="p" data-iv="refresh">Load prices now</button>'}</div></div></section>`}
   const fac=m.names.map((n,k)=>({l:n,v:m.x[k]}));
@@ -387,6 +397,7 @@ function vRisk(){
     return {n:h.n,x:h.x,txt:etf.length===1?`${act} ${money(Math.abs(amt))} of ${etf[0]}`:`${act} ${money(Math.abs(amt))} of ${etf[0]} and ${inv} the same of ${etf[1]}`}});
   const big=fac.slice(1).filter(f=>Math.abs(f.v)>=0.15).sort((a,c)=>Math.abs(c.v)-Math.abs(a.v)).slice(0,3);
   const at=m.at,last=at.d.length-1;
+  const expo=m.pos.map((s,i)=>{const p=m.per[s];return {s,w:m.w[i],beta:p.beta,ok:p.ok,ba:m.w[i]*p.beta}}).sort((a,c)=>Math.abs(c.ba)-Math.abs(a.ba));
   return top+`
    <div class="kv"><div><span>Volatility, yearly</span><b class="ivk">${upct(m.vol)}</b></div><div><span>Beta to S&P 500</span><b class="ivk">${m.x[0].toFixed(2)}</b></div>
    <div><span>Stock-specific risk</span><b class="ivk">${upct(m.idio,0)}</b></div><div><span>1-day 95% loss</span><b class="ivk">${money(m.var95)}</b></div></div>
@@ -394,6 +405,10 @@ function vRisk(){
    <div class="card"><h3>Factor tilts</h3><p class="small muted">Portfolio exposure to each factor. Beta is the market line; the others are style and sector spreads.</p>${dvBars(fac,0.5,v=>sg(v))}
    ${big.length?`<div class="small" style="margin-top:12px">${big.map(f=>`<p style="margin:4px 0"><b>${esc(f.l)} ${sg(f.v)}</b>: you ${f.v>0?'gain':'lose'} when ${esc(FACTOR_TIP[f.l]||('the '+f.l+' sector beats the market'))}.</p>`).join('')}</div>`:''}</div>
    <div class="card"><h3>Where the risk comes from</h3><div style="margin-top:10px">${hBars([{l:'Market',v:m.grp.Market},{l:'Styles',v:m.grp.Styles},{l:'Sectors',v:m.grp.Sectors},{l:'Stock-specific',v:m.grp.Idio}],v=>upct(v,0))}</div></div>
+   <div class="card"><h3>Exposure by name</h3><p class="small muted">Beta-adjusted weight is weight times beta, the S&P 500 exposure each name adds. Shorts subtract.</p>
+    <div class="ivtbl"><div class="ivth"><span>Name</span><span>Weight</span><span>Beta</span><span>Beta adj.</span></div>
+    ${expo.map(e=>`<button class="ivtr" data-iv="pos" data-s="${esc(e.s)}"><span><b>${esc(e.s)}</b>${e.w<0?' <span class="small muted">short</span>':''}</span><span>${upct(e.w)}</span><span>${e.ok?e.beta.toFixed(2):'–'}</span><span class="${cl(e.ba)}">${pct(e.ba)}</span></button>`).join('')}</div>
+    <p class="small muted" style="margin:10px 0 0">Beta-adjusted net ${pct(m.x[0])} of the book, about ${money(m.x[0]*b.nav)}.</p></div>
    <div class="card"><h3>Risk by position</h3><p class="small muted">Share of total risk, and what closing each one would do to volatility.</p>
     <div class="ivtbl"><div class="ivth"><span>Name</span><span>Weight</span><span>Risk</span><span>If closed</span></div>
     ${posC.map(p=>`<button class="ivtr" data-iv="pos" data-s="${esc(p.s)}"><span><b>${esc(p.s)}</b></span><span>${upct(p.w)}</span><span>${upct(p.pc)}</span><span class="${p.wi<0?'up':'dn'}">${pct(p.wi)}</span></button>`).join('')}</div></div>
@@ -423,7 +438,7 @@ function vPos(){
   const nw=C.news[sel],items=(nw&&nw.items)||[];
   const evs=D.ev.filter(e=>e.sym===sel).sort((a,c)=>a.d<c.d?-1:1);
   return `<section class="band"><div class="wrap list">
-   <div class="row"><button class="t" data-iv="go" data-v="inv-port" aria-label="Back to portfolio">← Portfolio</button></div>
+   <div class="row"><button class="t" data-iv="go" data-v="inv-port" aria-label="Back to positions">← Positions</button></div>
    <div><h1>${esc(sel)}</h1><div class="muted">${[p.name,p.sector].filter(Boolean).map(esc).join(' · ')}</div></div>
    <div class="row" style="align-items:baseline"><span class="big">${px$(r.px)}</span><span class="small muted">${esc(p.ccy)}</span><span class="${cl(r.dayp)}"><b>${r.dayp==null?'':pct(r.dayp,2)+' today'}</b></span></div>
    ${demoBadge()}
@@ -586,7 +601,7 @@ document.addEventListener('click',e=>{
   if(k==='go')H.go(b.dataset.v);
   else if(k==='pos'){sel=b.dataset.s;H.go('inv-pos')}
   else if(k==='refresh'){lastAuto=Date.now();refresh(false)}
-  else if(k==='demo'){if(D.pos.length&&!D.demo&&!confirm('Replace your positions with the demo book?'))return;demo();H.go('inv-port')}
+  else if(k==='demo'){if(D.pos.length&&!D.demo&&!confirm('Replace your positions with the demo book?'))return;demo();H.go('inv-risk')}
   else if(k==='undemo'){leaveDemo();H.render()}
   else if(k==='addpos'){if(D.demo)leaveDemo();D.pos.push({id:nid(),sym:'',sh:'',cost:null,ccy:'USD',sector:'',name:''});save();H.render();setTimeout(()=>{const a=document.querySelectorAll('.ivpe input[data-f="p:sym"]');a[a.length-1]&&a[a.length-1].focus()},30)}
   else if(k==='rmpos'){const i=D.pos.findIndex(p=>p.id===b.dataset.id);if(i<0)return;const old=D.pos.splice(i,1)[0];save();modelKey='';H.render();H.toast((old.sym||'Position')+' removed.')}
@@ -622,7 +637,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const id=e.tar
 window.Invest={
   views:VIEWS,
   attach(h){H=Object.assign(H,h||{})},
-  sub(v){const c=v==='inv-pos'?'inv-port':v;return [['inv-port','Portfolio'],['inv-risk','Risk'],['inv-events','Events'],['inv-setup','Setup']].map(([k,l])=>[k,l,k===c])},
+  sub(v){const c=v==='inv-pos'?'inv-port':v;return [['inv-risk','Risk'],['inv-port','Positions'],['inv-events','Events'],['inv-setup','Setup']].map(([k,l])=>[k,l,k===c])},
   html(v){try{if(v!=='inv-setup')autoRefresh();return v==='inv-risk'?vRisk():v==='inv-events'?vEvents():v==='inv-setup'?vSetup():v==='inv-pos'&&sel?vPos():vPort()}
     catch(e){return `<section class="band"><div class="wrap"><p>Something went wrong showing this page: ${esc(e&&e.message||e)}</p></div></section>`}},
   exportData(){return {v:1,pos:D.demo?[]:D.pos,cash:D.demo?{CAD:0,USD:0}:D.cash,th:D.th,ev:D.ev,fx:{manual:D.fx.manual||null}}},
