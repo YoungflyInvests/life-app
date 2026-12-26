@@ -1,0 +1,52 @@
+/* Life app: Food section */
+:root{--fdwarn:light-dark(#b8680c,#f0b35a);--fdwarnbg:light-dark(#fdf4e7,#2a2216);--fdnegbg:light-dark(#fbeef2,#2b1a20)}
+.fdl{display:grid}
+.fdi{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border-top:1px solid var(--line);background:none;border-radius:0;text-align:left;font-weight:400;min-height:54px;color:inherit}
+.fdl>.fdi:first-child,.fdl>.fdr:first-child{border-top:0}
+.fdn{display:grid;min-width:0}
+.fdn b{font-weight:600;overflow-wrap:anywhere}
+.fdo{width:10px;height:10px;border-radius:50%;flex:none;background:var(--ok)}
+.fdo.soon{background:var(--fdwarn)}.fdo.past{background:var(--neg)}.fdo.plan{background:var(--navy)}
+.fdd{font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.fdd.soon{color:var(--fdwarn)}.fdd.past{color:var(--neg)}
+.fdd small{font-weight:400;font-size:11px;opacity:.8}
+.fdr{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+/* warnings */
+.fdal{display:grid;gap:8px}
+.fda{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px;border-radius:12px;background:var(--fdwarnbg);border-left:4px solid var(--fdwarn)}
+.fda.past{background:var(--fdnegbg);border-left-color:var(--neg)}
+.fda.plan{background:var(--soft);border-left-color:var(--navy)}
+.fdat{display:grid;min-width:0;cursor:pointer}
+.fdat b{font-weight:600}
+.fdat span{font-size:13px;color:var(--mute)}
+.fdab{display:flex;gap:6px;flex:none}
+.fdab .chip{min-height:36px;padding:6px 12px}
+/* meal ideas */
+.fdms{display:grid;gap:10px}
+.fdm{display:grid;gap:6px;padding:14px;border:1px solid var(--line);border-radius:14px}
+.fdm.first{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+.fdm b{font-weight:600;font-size:16px}
+.fdtag{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--mute)}
+.fdtag.mine{background:var(--navy);color:var(--onnavy)}
+.fdhot{color:var(--fdwarn);font-weight:600}
+.fdbig{display:grid;gap:2px}
+.fdbig b{font-size:24px;font-weight:600;letter-spacing:-.02em}
+.fdsm{width:72px;text-align:center;padding:6px}
+.fdhow summary{list-style:none;cursor:pointer}
+.fdhow summary::-webkit-details-marker{display:none}
+.fdhow summary h3{display:inline}
+.fdhow summary::after{content:'›';float:right;color:var(--mute);transition:transform .2s}
+.fdhow[open] summary::after{transform:rotate(90deg)}
+.fdhow ol{margin:10px 0 8px;padding-left:20px;display:grid;gap:6px}
+/* dialogs */
+.fdseg{display:flex}.fdseg button{flex:1}
+.fdck{display:grid;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
+#fdb{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;resize:vertical}
+/* Home strip */
+.fdhome{padding-bottom:0}
+.fdhb{display:grid;gap:6px;width:100%;text-align:left;background:var(--fdwarnbg);border:0;border-left:4px solid var(--fdwarn);border-radius:12px;padding:12px 14px;font-weight:400;color:inherit}
+.fdhb>.row b{font-weight:600}
+.fdhl{display:flex;gap:8px;align-items:baseline;font-size:13.5px}
+.fdhl i{width:8px;height:8px;border-radius:50%;background:var(--fdwarn);flex:none;transform:translateY(-1px)}
+.fdhl.past i{background:var(--neg)}.fdhl.plan i{background:var(--navy)}
+.fdhl b{font-weight:600}
