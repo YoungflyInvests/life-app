@@ -890,7 +890,7 @@ function vFood(){
   const d=fdays()[k]||{},x=ftot(k)||{k:0,p:0},aim=isT?fAim(t):t.k;
   const left=aim?aim-x.k:null;
   const dl=isT?'Today':k===dayKey(Date.now()-864e5)?'Yesterday':fmtDate(pday(k));
-  const head=!aim?'Food':x.k===0&&isT?`${big(aim)} kcal to eat today`:left>=0?`${big(left)} kcal left`:`${big(-left)} kcal over`;
+  const head=!aim?'Calories':x.k===0&&isT?`${big(aim)} kcal to eat today`:left>=0?`${big(left)} kcal left`:`${big(-left)} kcal over`;
   const coach=isT?fCoach(t):'';
   const chips=fRecent();
   const wk=[...Array(7)].map((_,i)=>{const kk=dayKey(Date.now()-(6-i)*864e5);const y=ftot(kk);return [new Date(pday(kk)).toLocaleDateString(undefined,{weekday:'short'}),y?y.k:0]});

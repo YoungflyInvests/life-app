@@ -37,7 +37,9 @@ const RX={
  bread:/\b(bread|buns?|bagels?|tortillas?|wraps?|pitas?|naan|english muffins?|rolls?)\b/i,
  produce:/\b(spinach|lettuce|romaine|salad|kale|tomato(es)?|peppers?|onions?|broccoli|cauliflower|carrots?|cucumbers?|zucchini|mushrooms?|potato(es)?|sweet potato(es)?|yams?|avocados?|bananas?|apples?|berr(y|ies)|strawberr(y|ies)|blueberr(y|ies)|grapes?|oranges?|lemons?|limes?|garlic|celery|asparagus|green beans|corn|fruit|veg|vegetables?|herbs?|cilantro|parsley|mango|pineapple|melon|peas)\b/i};
 function guessCat(n){if(RX.cooked.test(n))return 'cooked';if(RX.fish.test(n)&&!RX.shelf.test(n))return 'fish';if(RX.meat.test(n)&&!/\b(cann?ed|jerky|broth)\b/i.test(n))return 'meat';if(RX.dairy.test(n))return 'dairy';if(RX.produce.test(n))return 'produce';if(RX.bread.test(n))return 'bread';return 'other'}
-const guessAt=c=>['meat','fish','dairy','produce','cooked'].includes(c)?'fridge':'pantry';
+// these keep best on the counter or in a cupboard, not the fridge
+const COUNTER=/\b(sweet potato(es)?|yams?|potato(es)?|onions?|garlic|bananas?|avocados?|whole tomato(es)?)\b/i;
+const guessAt=(c,n)=>c==='produce'&&COUNTER.test(n||'')?'pantry':['meat','fish','dairy','produce','cooked'].includes(c)?'fridge':'pantry';
 const isProt=it=>it.cat==='meat'||it.cat==='fish';
 const freezable=it=>['meat','fish','cooked','bread'].includes(it.cat);
 // how many days ahead the warning starts
@@ -51,7 +53,7 @@ function eff(it){let e=it.exp||'';if(it.at==='fridge'&&it.open&&isProt(it)){cons
 const byEff=(a,b)=>(eff(a)||'9999')<(eff(b)||'9999')?-1:(eff(a)||'9999')>(eff(b)||'9999')?1:a.n.localeCompare(b.n);
 function state(it){const e=eff(it);if(!e)return 'ok';const d=dl(e);return d<0?'past':d<=warn(it)?'soon':'ok'}
 const when=d=>d<0?(d===-1?'yesterday':(-d)+' days ago'):d===0?'today':d===1?'tomorrow':'in '+d+' days';
-function dueLabel(it){const e=eff(it);if(!e)return it.at==='pantry'?'':'no date';const d=dl(e);return d<0?'past date':d===0?'today':d===1?'tomorrow':d<14?d+' days':short(e)}
+function dueLabel(it){const e=eff(it);if(!e)return it.at==='fridge'?'no date':'';const d=dl(e);return d<0?'past date':d===0?'today':d===1?'tomorrow':d<14?d+' days':short(e)}
 
 /* ---------- amounts and meals ---------- */
 function grams(q){q=String(q||'').toLowerCase().replace(',','.');const m=q.match(/(?:(\d+)\s*x\s*)?(\d+(?:\.\d+)?)\s*(kg|g|grams?|lbs?|pounds?|oz)\b/);if(!m)return 0;const n=(m[1]?+m[1]:1)*+m[2];const u=m[3];return Math.round(n*(u==='kg'?1000:/^(lb|pound)/.test(u)?453.6:u==='oz'?28.35:1))}
@@ -158,7 +160,7 @@ function parseLine(line){let s=' '+String(line).replace(/^[\s\-•*·]+/,'')+' '
   if(qm){q=qm[0].trim();s=s.replace(qm[0],' ')}
   else if((qm=s.match(/\b(half|a|one) (pack|dozen|bag|box|loaf|carton)\b/i))){q=qm[0].trim();s=s.replace(qm[0],' ')}
   const n=cap(s.replace(/[,;|]+/g,' ').replace(/\s+-\s+/g,' ').replace(/\s+/g,' ').trim().replace(/^(of|and)\s+/i,''));if(!n)return null;
-  const cat=guessCat(n);at=at||guessAt(cat);const it={id:nid(),n:n.slice(0,60),q:q.slice(0,30),exp,at,cat,added:today()};if(!it.exp){it.exp=guessExp(it);if(it.exp)it.est=1}return it}
+  const cat=guessCat(n);at=at||guessAt(cat,n);const it={id:nid(),n:n.slice(0,60),q:q.slice(0,30),exp,at,cat,added:today()};if(!it.exp){it.exp=guessExp(it);if(it.exp)it.est=1}return it}
 
 /* ---------- views ---------- */
 const dot=it=>{const s=state(it);return s==='past'?'past':s==='soon'?'soon':''};
