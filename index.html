@@ -505,7 +505,7 @@ function dayCard(v,ri){
   }
   const pickTypes=[...planList(),'legs','bball','cardio','rest','none'];
   const cur=v.pick?v.pick.k:[];
-  const grid=open?`<div class="gdpk"><div class="gdpkh">${v.past?'What did you do?':'What are you doing?'}<span>Tap one or more</span></div><div class="gdpg">${pickTypes.map(t=>`<button class="gdo g-${grpT(t)}" data-a="dpk" data-id="${v.k}" data-t="${esc(t)}" aria-pressed="${cur.includes(t)}">${ico(icT(t))}<span>${esc(t==='none'?(v.past?'Did nothing':'Skip'):tName(t))}</span></button>`).join('')}</div>
+  const grid=open?`<div class="gdpk"><div class="gdpkh">${v.past?'What did you do?':'What are you doing?'}<span>Tap one or more</span></div><div class="gdpg">${pickTypes.map(t=>`<button class="gdo g-${grpT(t)}${!v.pick&&(ri||[]).includes(t)&&!v.past?' sg':''}" data-a="dpk" data-id="${v.k}" data-t="${esc(t)}" aria-pressed="${cur.includes(t)}">${ico(icT(t))}<span>${esc(t==='none'?(v.past?'Did nothing':'Skip'):tName(t))}</span></button>`).join('')}</div>
     <div class="row" style="margin-top:10px">${v.pick&&!v.past?'<button class="t" data-a="dclr" data-id="'+v.k+'">Back to suggestion</button>':v.pick?'<button class="t" data-a="dclr" data-id="'+v.k+'">Clear</button>':''}<span class="grow"></span>${v.past&&!v.it.length?'':'<button class="g" data-a="dpkx">Done</button>'}</div></div>`:'';
   const sameRec=ri&&v.pick&&!v.past&&ri.join()!==v.pick.k.join()?`<div class="gdsug">Suggested: ${esc(ri.map(tName).join(' + '))}</div>`:'';
   return `<div class="gdcard g-${main}">

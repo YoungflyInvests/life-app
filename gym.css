@@ -99,3 +99,7 @@
 .gdplan details{border-top:1px solid var(--line);padding-top:12px}
 .gdplan summary{font-weight:600;cursor:pointer;min-height:36px;display:flex;align-items:center}
 @media(max-width:380px){.gdstrip{gap:3px}.gdc{min-height:86px;border-radius:12px}.gdl{font-size:9.5px}.gdd{font-size:16px}.gdwkh,.gdwr{grid-template-columns:52px minmax(0,1fr) minmax(0,88px);padding:0 10px}.gdch h2{font-size:21px}}
+.gdacts:has(> :nth-child(2)) > .p{flex:1 1 100%}
+.gdwy .muted{font-size:13px}
+.gdwr.sel{background:var(--soft)}
+.gdo.sg{border:1.5px dashed var(--navy)}.gdo.sg.g-move{border-color:var(--ok)}
