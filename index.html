@@ -462,7 +462,7 @@ function weekLabel(wk){const tw=wsKey(Date.now());if(wk===tw)return 'This week';
 function dayName(k){const tk=todayK();if(k===tk)return 'Today';if(k===addD(tk,1))return 'Tomorrow';if(k===addD(tk,-1))return 'Yesterday';return new Date(pday(k)).toLocaleDateString(undefined,{weekday:'long'})}
 function cellIcons(v){if(!v.it.length)return ico('none','gdn');const g=v.it.slice(0,2);return g.map(x=>ico(icT(x.t))).join('')}
 function cellCls(v){if(!v.it.length)return v.past?'gdc empty':'gdc';const top=v.it[0];const st=v.it.every(x=>x.st==='done')?'done':v.it.some(x=>x.st==='miss')&&!v.it.some(x=>x.st==='done')?'miss':v.it.every(x=>x.st==='sug')?'sug':'plan';return 'gdc g-'+grpT(top.t)+' s-'+st}
-function cellLabel(v){if(!v.it.length)return v.past?'—':'';const l=v.it.map(x=>tShort(x.t));return l.length>1?l[0]+' +':l[0]}
+function cellLabel(v){if(!v.it.length)return '';const l=v.it.map(x=>tShort(x.t));return l.length>1?l[0]+' +':l[0]}
 function itemsTitle(v){return v.it.length?v.it.map(x=>tName(x.t)).join(' + '):(v.past?'Nothing logged':'Open day')}
 function vDay(){
   const tk=todayK(),wk=ui.wk||wsKey(Date.now());
@@ -490,7 +490,7 @@ function dayCard(v,ri){
   const ws=wOn(v.k);
   const main=v.it[0]?grpT(v.it[0].t):'none';
   let body='';
-  if(r&&!v.past)body+=`<div class="gdex">${(r.ex||[]).map(e=>{const c=isC(e.n),sg=suggest(e.n,e.reps);return `<div class="gdr"><span class="grow">${esc(e.n)}</span><span class="gdsr">${c?esc(rng(e.reps))+' min':esc(e.sets)+'×'+esc(rng(e.reps))}</span>${sg?`<span class="gdt">${esc(sg.wd?r1(sg.wd)+' '+U():'BW')}${{up:' ↑',drop:' ↓'}[sg.kind]||''}</span>`:''}</div>`}).join('')}</div>`;
+  if(r&&!v.past&&!open)body+=`<div class="gdex">${(r.ex||[]).map(e=>{const c=isC(e.n),sg=suggest(e.n,e.reps);return `<div class="gdr"><span class="grow">${esc(e.n)}</span><span class="gdsr">${c?esc(rng(e.reps))+' min':esc(e.sets)+'×'+esc(rng(e.reps))}</span>${sg?`<span class="gdt">${esc(sg.wd?r1(sg.wd)+' '+U():'BW')}${{up:' ↑',drop:' ↓'}[sg.kind]||''}</span>`:''}</div>`}).join('')}</div>`;
   if(ws.length)body+=`<div class="gdlog">${ws.map(w=>`<button class="gdw2" data-a="openw" data-id="${esc(w.id)}"><span class="grow"><b>${esc(w.name||'Workout')}</b><span>${wsum(w)}</span></span>${ico('r')}</button>`).join('')}</div>`;
   if(!v.it.length&&!v.past)body+=`<p class="muted small" style="margin:8px 0 0">Pick what you're doing.</p>`;
   if(main==='rest'&&!r&&!ws.length)body+=`<div class="gdrest">${ico('rest')}<span>Recovery day. Sleep and protein do the work.</span></div>`;
@@ -505,13 +505,13 @@ function dayCard(v,ri){
   }
   const pickTypes=[...planList(),'legs','bball','cardio','rest','none'];
   const cur=v.pick?v.pick.k:[];
-  const grid=open?`<div class="gdpk"><div class="gdpkh">${v.past?'What did you do?':'What are you doing?'}<span>Tap one or more</span></div><div class="gdpg">${pickTypes.map(t=>`<button class="gdo g-${grpT(t)}" data-a="dpk" data-id="${v.k}" data-t="${esc(t)}" aria-pressed="${cur.includes(t)}">${ico(icT(t))}<span>${esc(t==='none'?(v.past?'Did nothing':'Skip'):tName(t).replace(' + legs',' + L'))}</span></button>`).join('')}</div>
+  const grid=open?`<div class="gdpk"><div class="gdpkh">${v.past?'What did you do?':'What are you doing?'}<span>Tap one or more</span></div><div class="gdpg">${pickTypes.map(t=>`<button class="gdo g-${grpT(t)}" data-a="dpk" data-id="${v.k}" data-t="${esc(t)}" aria-pressed="${cur.includes(t)}">${ico(icT(t))}<span>${esc(t==='none'?(v.past?'Did nothing':'Skip'):tName(t))}</span></button>`).join('')}</div>
     <div class="row" style="margin-top:10px">${v.pick&&!v.past?'<button class="t" data-a="dclr" data-id="'+v.k+'">Back to suggestion</button>':v.pick?'<button class="t" data-a="dclr" data-id="'+v.k+'">Clear</button>':''}<span class="grow"></span>${v.past&&!v.it.length?'':'<button class="g" data-a="dpkx">Done</button>'}</div></div>`:'';
   const sameRec=ri&&v.pick&&!v.past&&ri.join()!==v.pick.k.join()?`<div class="gdsug">Suggested: ${esc(ri.map(tName).join(' + '))}</div>`:'';
   return `<div class="gdcard g-${main}">
   <div class="gdch"><div class="gdico">${v.it.length?ico(icT(v.it[0].t)):ico('none')}</div><div class="grow"><div class="gdk">${esc(dayName(v.k))} · ${new Date(pday(v.k)).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</div><h2>${esc(itemsTitle(v))}</h2>${sameRec}</div>${open?'':`<button class="gdchg" data-a="dpko" data-id="${v.k}">${v.it.length?'Change':'Pick'}</button>`}</div>
   <div class="gdbadges">${badge(v)}${r&&!v.past?`<span class="gdb b-meta">${(r.ex||[]).length} exercises</span>`:''}</div>
-  ${body}${grid}
+  ${grid}${body}
   ${acts.length?`<div class="row gdacts">${acts.join('')}</div>`:''}
   </div>`;
 }
