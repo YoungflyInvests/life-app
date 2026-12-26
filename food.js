@@ -280,7 +280,7 @@ function dishDlg(d){const isNew=!d;d=d||{n:'',ing:[],how:''};
 function cookedDlg(key){const d=D.dishes.find(x=>x.id===key)||IDEAS.find(x=>x.n===key);if(!d)return;const r=score(d);
   const def=it=>{if(isProt(it)&&grams(it.q)>D.portion*1.3)return 'some';if(it.at==='pantry'||it.at==='freezer'&&!isProt(it)||!isProt(it)&&count(it.q)>1)return 'some';return 'all'};
   open(`<h2>Cooked: ${esc(d.n)}</h2><div class="list">
-  ${r.got.length?`<div class="muted small">What's left of each?</div>${r.got.map(it=>`<div class="fdck"><b>${esc(it.n)}</b>${it.q?` <span class="muted small">${esc(it.q)}</span>`:''}${seg('c'+it.id,[['all','All used'],['some','Some left'],['none','Not used']],def(it))}</div>`).join('')}`:''}
+  ${r.got.length?`<div class="muted small">What's left of each?</div>${r.got.map(it=>`<div class="fdck"><div><b>${esc(it.n)}</b>${it.q?` <span class="muted small">${esc(it.q)}</span>`:''}</div>${seg('c'+it.id,[['all','All used'],['some','Some left'],['none','Not used']],def(it))}</div>`).join('')}`:''}
   ${d.k>0&&H.logFood?`<label class="row small"><input type="checkbox" id="fdlog" checked style="width:auto"> Add to today's calories: ${d.k} kcal${d.p?', '+d.p+' g protein':''}</label>`:''}
   </div><div class="row"><button class="p grow" data-x="ok">Done</button><button class="t" data-x="close">Cancel</button></div>`,
   e=>{if(segClick(e))return;const b=e.target.closest('[data-x]');if(!b)return;if(b.dataset.x==='close'){close();return}
