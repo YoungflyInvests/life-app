@@ -329,7 +329,8 @@ function lineSvg(series,opt={}){
     return `<path d="${d}" fill="none" style="stroke:${s.col}" stroke-width="${s.w||2}" ${s.dash?'stroke-dasharray="4 4"':''} vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`}).join('');
   const z=opt.zero&&lo<0&&hi>0?`<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" style="stroke:var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>`:'';
   const hl=(opt.hlines||[]).map(h=>`<line x1="0" x2="${W}" y1="${Y(h.v).toFixed(1)}" y2="${Y(h.v).toFixed(1)}" style="stroke:${h.col}" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`).join('');
-  const svg=`<svg class="ivch" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(opt.label||'Chart')}">${z}${hl}${paths}</svg>`;
+  let area='';if(series.length===1&&!opt.zero){const s0=series[0];const pts=[];s0.v.forEach((v,i)=>{if(v!=null&&isFinite(v))pts.push([X(i),Y(v)])});if(pts.length>1){const gid='ivg'+(++agSeq);area=`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${s0.col};stop-opacity:.28"/><stop offset="1" style="stop-color:${s0.col};stop-opacity:0"/></linearGradient></defs><path d="M${pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')}L${pts[pts.length-1][0].toFixed(1)} ${Hh}L${pts[0][0].toFixed(1)} ${Hh}Z" fill="url(#${gid})" stroke="none"/>`}}
+  const svg=`<svg class="ivch" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="${esc(opt.label||'Chart')}">${area}${z}${hl}${paths}</svg>`;
   if(!opt.dates)return svg;
   // Scrubbable: drag a finger (or move the mouse) across the chart to read the date and value at that point.
   const k='sc'+(++scSeq);SC.set(k,{d:opt.dates,s:series,lo,hi,n,fmt:opt.fmt||(v=>v.toFixed(2)),chg:opt.chg!==false&&series.length===1});
@@ -339,7 +340,7 @@ function lineSvg(series,opt={}){
   const hint=`Drag across the chart to see any day${series.length===1&&opt.chg!==false?'. The % is from its first day':''}.`;
   return `<div class="ivsc" data-sc="${k}"><div class="ivsc-read small"></div><div class="ivsc-box">${svg}<div class="ivsc-x"></div>${dots}</div><div class="ivsc-hint small muted">${hint}</div>${leg}</div>`;
 }
-const SC=new Map();let scSeq=0;
+const SC=new Map();let scSeq=0,agSeq=0;
 // Finds the closest point with data to fraction f across the chart.
 function scIdx(c,f){let i=Math.round(Math.max(0,Math.min(1,f))*(c.n-1));const ok=j=>c.s.some(s=>s.v[j]!=null&&isFinite(s.v[j]));
   for(let r=0;r<c.n;r++){if(i-r>=0&&ok(i-r))return i-r;if(i+r<c.n&&ok(i+r))return i+r}return -1}
